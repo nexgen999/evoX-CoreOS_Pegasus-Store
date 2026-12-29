@@ -32,9 +32,9 @@ export function formatSize(val: any): string {
 export function cleanGameTitle(raw: string): string {
   if (!raw) return 'Titre Inconnu';
   return raw
-    .replace(/\[(CUSA|PPSA|NPUB|NPEB|NPUA|NPEA)[0-9]+\]/gi, '')
+    .replace(/\[(CUSA|PPSA|NPUB|NPEB|NPUA|NPEA|BCES|BCUS|BLES|BLUS|ULES|ULUS)[0-9]+\]/gi, '')
     .replace(/\s*-\s*(v[0-9.]+|v1\.[0-9]+|Backport|DLC|Update).*/i, '')
-    .replace(/\s*\((PS5|PS4|USA|EUR|JPN|World|v[0-9.]+)\)/gi, '')
+    .replace(/\s*\((PS5|PS4|PS3|USA|EUR|JPN|World|v[0-9.]+)\)/gi, '')
     .replace(/\.(pkg|fpkg|zip|rar|tar\.gz)$/i, '')
     .trim() || raw;
 }
@@ -166,6 +166,9 @@ export function normalizeItem(
     : (x.platform || x.region || (x.category && x.category !== 'game' && x.category !== 'Games / Apps' ? x.category : 'PS5'));
   if (catalogSourceId === 'homebrew' || catalogSourceId === 'evox' || x.category === 'homebrew-games' || x.category === 'utilities') {
     category = 'Homebrew';
+  }
+  if (catalogSourceId === 'ps3') {
+    category = 'PS3';
   }
 
   const genres: string[] = [];

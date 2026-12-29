@@ -174,6 +174,7 @@ export async function enrichGamesBatch(
     if (
       game.catalogSource === 'homebrew' ||
       game.catalogSource === 'evox' ||
+      game.catalogSource === 'ps3' ||
       game.category === 'Homebrew' ||
       game.category === 'Tool' ||
       game.category === 'App'

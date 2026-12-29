@@ -9,6 +9,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -116,9 +117,9 @@ function formatSize(val) {
 function cleanGameTitle(raw) {
   if (!raw) return 'Titre Inconnu';
   return raw
-    .replace(/\[(CUSA|PPSA|NPUB|NPEB|NPUA|NPEA)[0-9]+\]/gi, '')
+    .replace(/\[(CUSA|PPSA|NPUB|NPEB|NPUA|NPEA|BCES|BCUS|BLES|BLUS|ULES|ULUS)[0-9]+\]/gi, '')
     .replace(/\s*-\s*(v[0-9.]+|v1\.[0-9]+|Backport|DLC|Update).*/i, '')
-    .replace(/\s*\((PS5|PS4|USA|EUR|JPN|World|v[0-9.]+)\)/gi, '')
+    .replace(/\s*\((PS5|PS4|PS3|USA|EUR|JPN|World|v[0-9.]+)\)/gi, '')
     .replace(/\.(pkg|fpkg|zip|rar|tar\.gz)$/i, '')
     .trim() || raw;
 }
@@ -276,7 +277,7 @@ function normalizeItem(x, index, catalogId, catalogName) {
 async function enrichWithRawg(game, apiKey) {
   if (!apiKey) return null;
   // NEVER scan homebrew / app catalogs!
-  if (game.catalogSource === 'homebrew' || game.catalogSource === 'evox' || game.category === 'Homebrew') {
+  if (game.catalogSource === 'homebrew' || game.catalogSource === 'evox' || game.catalogSource === 'ps3' || game.category === 'Homebrew') {
     return null;
   }
 
@@ -347,6 +348,107 @@ async function enrichWithRawg(game, apiKey) {
   }
 }
 
+const PS3_GENRE_DEFS = [
+  'Action', 'Adventure', 'Shooter', 'RPG', 'Strategy', 'Puzzle', 'Platform',
+  'Racing', 'Sports', 'Simulator', 'Arcade', 'Music', 'Casual',
+];
+const PS3_COVER_BASE = 'https://raw.githubusercontent.com/PS3-Pro/PSN-Content/master/resources/database/covers/uncompressed/';
+
+function ps3Genres(mask) {
+  const list = [];
+  if (typeof mask === 'number') {
+    PS3_GENRE_DEFS.forEach((name, i) => {
+      if (mask & (1 << i)) list.push(name);
+    });
+  }
+  return list;
+}
+
+function buildPs3Games() {
+  const builder = path.resolve(__dirname, 'ps3/catalog/build_catalog.mjs');
+  const jsonlPath = path.resolve(__dirname, 'ps3/data/catalog.jsonl');
+  if (!fs.existsSync(builder)) {
+    console.warn('  ⚠️ Script PS3 introuvable, catalogue PS3 ignoré.');
+    return [];
+  }
+  try {
+    execFileSync(process.execPath, [builder, '--refresh'], {
+      stdio: ['ignore', 'ignore', 'inherit'],
+      timeout: 240000,
+      env: process.env,
+    });
+  } catch (err) {
+    console.warn(`  ⚠️ Échec de la génération du catalogue PS3 : ${err.message}`);
+    return [];
+  }
+  if (!fs.existsSync(jsonlPath)) return [];
+
+  const lines = fs.readFileSync(jsonlPath, 'utf8').split(/\r?\n/).filter(l => l.trim());
+  const games = [];
+
+  lines.forEach((line, index) => {
+    let e;
+    try { e = JSON.parse(line); } catch { return; }
+    const variants = Array.isArray(e.v) ? e.v.filter(v => v && v.u) : [];
+    if (!e.t || variants.length === 0) return;
+
+    const coverVariant = variants.find(v => v.cv && v.tid) || variants.find(v => v.cu) || variants[0];
+    const cover = coverVariant && coverVariant.cv && coverVariant.tid
+      ? PS3_COVER_BASE + coverVariant.tid + '.JPG'
+      : (coverVariant && coverVariant.cu) || '';
+    const sizeVariant = variants.reduce((best, v) => ((v.sz || 0) > (best.sz || 0) ? v : best), variants[0]);
+    const regions = Array.from(new Set(variants.map(v => v.r).filter(Boolean)));
+
+    const links = [];
+    variants.forEach(v => {
+      if (!v.u) return;
+      links.push({
+        name: `${e.t} (${v.r || 'PS3'})`,
+        url: v.u,
+        type: 'Base Game',
+        size: formatSize(v.sz),
+      });
+      if (Array.isArray(v.dlc)) {
+        v.dlc.forEach(d => {
+          if (!d || !d.u) return;
+          links.push({
+            name: `DLC - ${d.n || 'Contenu additionnel'}`,
+            url: d.u,
+            type: 'DLC',
+            size: formatSize(d.sz),
+          });
+        });
+      }
+    });
+    if (links.length === 0) return;
+
+    const genres = ps3Genres(e.g);
+    const title = String(e.t).trim();
+    const primary = coverVariant || variants[0];
+
+    games.push({
+      id: `ps3-${primary.tid || e.id || 'ITEM'}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+      titleId: primary.tid || 'N/A',
+      title,
+      normalizedTitle: cleanGameTitle(title),
+      category: 'PS3',
+      catalogSource: 'ps3',
+      catalogSourceName: 'PS3 Store',
+      version: 'v1.00',
+      size: formatSize(sizeVariant.sz),
+      sizeBytes: Number(sizeVariant.sz) || 0,
+      releaseDate: primary.d || undefined,
+      genres: genres.length > 0 ? genres : ['PS3'],
+      icon: cover || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=400&auto=format&fit=crop',
+      description: `Jeu PlayStation 3${regions.length > 0 ? ' (' + regions.join('/') + ')' : ''}.`,
+      links,
+      hasUpdates: links.some(l => l.type === 'DLC'),
+    });
+  });
+
+  return games;
+}
+
 async function main() {
   console.log('=== evoX CoreOS - Construction de la base de données unifiée ===');
   if (RAWG_API_KEY) {
@@ -387,6 +489,15 @@ async function main() {
     } else {
       console.log(`  ⚠️ Aucun contenu récupéré pour ${src.name}.`);
     }
+  }
+
+  console.log(`\nRécupération du catalogue : PS3 Store...`);
+  const ps3Games = buildPs3Games();
+  if (ps3Games.length > 0) {
+    console.log(`  → ${ps3Games.length} titres PS3 normalisés.`);
+    allGames.push(...ps3Games);
+  } else {
+    console.log(`  ⚠️ Aucun contenu récupéré pour PS3 Store.`);
   }
 
   console.log(`\nTotal titres normalisés : ${allGames.length}`);
@@ -431,7 +542,7 @@ async function main() {
   }
 
   if (RAWG_API_KEY && allGames.length > 0) {
-    const gameItems = allGames.filter(g => g.catalogSource !== 'homebrew' && g.catalogSource !== 'evox' && g.category !== 'Homebrew');
+    const gameItems = allGames.filter(g => g.catalogSource !== 'homebrew' && g.catalogSource !== 'evox' && g.catalogSource !== 'ps3' && g.category !== 'Homebrew');
     console.log(`\nTraitement des ${gameItems.length} jeux (Homebrew exclus)...`);
     
     let reusedCount = 0;
@@ -439,7 +550,7 @@ async function main() {
 
     for (let i = 0; i < allGames.length; i++) {
       const g = allGames[i];
-      if (g.catalogSource === 'homebrew' || g.catalogSource === 'evox' || g.category === 'Homebrew') {
+      if (g.catalogSource === 'homebrew' || g.catalogSource === 'evox' || g.catalogSource === 'ps3' || g.category === 'Homebrew') {
         continue;
       }
 

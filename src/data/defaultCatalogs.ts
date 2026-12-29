@@ -69,6 +69,17 @@ export const DEFAULT_CATALOG_SOURCES: CatalogSourceConfig[] = [
     isGameCatalog: true,
   },
   {
+    id: 'ps3',
+    name: 'PS3 Store',
+    iconName: 'Boxes',
+    urls: [
+      'https://github.com/DoctorXGR/ps3-store'
+    ],
+    description: 'Catalogue de jeux PlayStation 3 (format PKG) avec jaquettes et versions US/EU.',
+    enabled: true,
+    isGameCatalog: true,
+  },
+  {
     id: 'evox',
     name: 'evoX-CoreOS APPS',
     iconName: 'Rocket',

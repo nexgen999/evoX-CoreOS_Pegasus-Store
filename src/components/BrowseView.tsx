@@ -61,7 +61,7 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
       }
     });
 
-    const priority = ['PS5', 'PS4', 'Homebrew'];
+    const priority = ['PS5', 'PS4', 'PS3', 'Homebrew'];
     return Array.from(counts.entries()).sort((a, b) => {
       const pA = priority.indexOf(a[0]);
       const pB = priority.indexOf(b[0]);
@@ -158,7 +158,7 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Rechercher par titre, Title ID (PPSA/CUSA), mot-clé..."
+              placeholder="Rechercher par titre, Title ID (PPSA/CUSA/NPUB), mot-clé..."
               className="w-full bg-[#050811] border border-[#1b2a44] rounded-xl pl-10 pr-10 py-2.5 text-xs sm:text-sm text-white placeholder-[#587094] focus:outline-none focus:border-[#ff0055] transition-colors"
             />
             {searchTerm && (

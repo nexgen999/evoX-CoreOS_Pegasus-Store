@@ -11,8 +11,8 @@ export interface NormalizedGame {
   titleId: string; // e.g., PPSA01234, CUSA01234, or N/A
   title: string;
   normalizedTitle: string;
-  category: string; // PS5, PS4, Homebrew, Tool, App
-  catalogSource: string; // blackbox, pippo, dlps, pfs, evox, homebrew, custom
+  category: string; // PS5, PS4, PS3, Homebrew, Tool, App
+  catalogSource: string; // blackbox, pippo, dlps, pfs, superpsx, padrino, ps3, evox, homebrew, custom
   catalogSourceName: string;
   version: string;
   size: string;
@@ -49,7 +49,7 @@ export interface CatalogSourceConfig {
   description?: string;
   enabled: boolean;
   isCustom?: boolean;
-  isGameCatalog: boolean; // TRUE for BlackBox, Pippo, DLPS, PFS - FALSE for Homebrew/evoX
+  isGameCatalog: boolean; // TRUE for game catalogs (PS5/PS4/PS3) - FALSE for Homebrew/evoX
 }
 
 export interface RAWGSearchResult {

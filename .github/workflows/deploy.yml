@@ -49,6 +49,7 @@ jobs:
           path: |
             .rawg_cache.json
             public/catalog_database.json
+            scripts/ps3/data
           key: rawg-cache-${{ github.run_id }}
           restore-keys: |
             rawg-cache-
@@ -56,6 +57,7 @@ jobs:
       - name: 🔄 Normalisation des catalogues et enrichissement RAWG.io
         env:
           RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           node scripts/build-catalog.js
 
