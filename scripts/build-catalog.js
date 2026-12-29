@@ -28,6 +28,9 @@ const RAWG_API_KEY = process.env.RAWG_API_KEY || process.env.RAWG_TOKEN || '';
 const SCRAPE_MODE = (process.env.SCRAPE_MODE || 'all').trim().toLowerCase();
 const IS_BUILD_ONLY = SCRAPE_MODE === 'build';
 const CAN_FETCH_RAWG = SCRAPE_MODE === 'all' || SCRAPE_MODE === 'rawg';
+// Plafond de nouveaux jeux RAWG par run : protège le quota et la durée du job.
+const RAWG_MAX_PER_RUN_RAW = Number(process.env.RAWG_MAX_PER_RUN);
+const RAWG_MAX_PER_RUN = Number.isFinite(RAWG_MAX_PER_RUN_RAW) && RAWG_MAX_PER_RUN_RAW > 0 ? Math.floor(RAWG_MAX_PER_RUN_RAW) : 400;
 
 const SOURCES = [
   {
@@ -741,6 +744,7 @@ async function main() {
     
     let reusedCount = 0;
     let newlyEnrichedCount = 0;
+    let rawgCapReached = false;
 
     for (let i = 0; i < allGames.length; i++) {
       const g = allGames[i];
@@ -784,6 +788,10 @@ async function main() {
 
       // 2. Si le jeu est nouveau : appel à RAWG.io (uniquement dans le job RAWG ou en local)
       if (!CAN_FETCH_RAWG) continue;
+      if (newlyEnrichedCount >= RAWG_MAX_PER_RUN) {
+        rawgCapReached = true;
+        break;
+      }
       newlyEnrichedCount++;
       const gameShortTitle = (g.title || 'Inconnu').slice(0, 35);
       console.log(`  [+${newlyEnrichedCount}] RAWG Scraping (${i + 1}/${allGames.length}) : "${gameShortTitle}"...`);
@@ -817,6 +825,9 @@ async function main() {
       await new Promise(r => setTimeout(r, 220));
     }
     console.log(`\n✓ Résumé : ${reusedCount} jeux réutilisés du cache (instantané 0ms), ${newlyEnrichedCount} nouveaux jeux enrichis.`);
+    if (rawgCapReached) {
+      console.log(`  ℹ RAWG : plafond de ${RAWG_MAX_PER_RUN} nouveaux jeux atteint pour ce run, la suite au prochain run.`);
+    }
   }
 
   // Sauvegarde finale du cache disque persistant
