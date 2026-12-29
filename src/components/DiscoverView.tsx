@@ -44,6 +44,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       case 'evox': return <Rocket className="w-4 h-4 text-[#ff0055]" />;
       case 'homebrew': return <Code2 className="w-4 h-4 text-[#00d9ff]" />;
       case 'ps3': return <Boxes className="w-4 h-4 text-[#00d9ff]" />;
+      case 'nps': return <Boxes className="w-4 h-4 text-[#ff0055]" />;
       default: return <Sparkles className="w-4 h-4 text-[#ff0055]" />;
     }
   };

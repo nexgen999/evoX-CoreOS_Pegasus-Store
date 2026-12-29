@@ -277,7 +277,7 @@ function normalizeItem(x, index, catalogId, catalogName) {
 async function enrichWithRawg(game, apiKey) {
   if (!apiKey) return null;
   // NEVER scan homebrew / app catalogs!
-  if (game.catalogSource === 'homebrew' || game.catalogSource === 'evox' || game.catalogSource === 'ps3' || game.category === 'Homebrew') {
+  if (game.catalogSource === 'homebrew' || game.catalogSource === 'evox' || game.catalogSource === 'ps3' || game.catalogSource === 'nps' || game.category === 'Homebrew') {
     return null;
   }
 
@@ -449,6 +449,136 @@ function buildPs3Games() {
   return games;
 }
 
+// NoPayStation (nopaystation.com) : listes TSV publiques. Les listes DEMOS sont exclues.
+const NPS_SOURCES = [
+  { file: 'PS3_GAMES.tsv', platform: 'PS3', type: 'Jeu' },
+  { file: 'PS3_DLCS.tsv', platform: 'PS3', type: 'DLC' },
+  { file: 'PS3_THEMES.tsv', platform: 'PS3', type: 'Thème' },
+  { file: 'PS3_AVATARS.tsv', platform: 'PS3', type: 'Avatar' },
+  { file: 'PSV_GAMES.tsv', platform: 'PSV', type: 'Jeu' },
+  { file: 'PSV_DLCS.tsv', platform: 'PSV', type: 'DLC' },
+  { file: 'PSV_THEMES.tsv', platform: 'PSV', type: 'Thème' },
+  { file: 'PSV_UPDATES.tsv', platform: 'PSV', type: 'Mise à jour' },
+  { file: 'PSP_GAMES.tsv', platform: 'PSP', type: 'Jeu' },
+  { file: 'PSP_DLCS.tsv', platform: 'PSP', type: 'DLC' },
+  { file: 'PSP_THEMES.tsv', platform: 'PSP', type: 'Thème' },
+  { file: 'PSP_UPDATES.tsv', platform: 'PSP', type: 'Mise à jour' },
+  { file: 'PSX_GAMES.tsv', platform: 'PSX', type: 'Jeu' },
+  { file: 'PSM_GAMES.tsv', platform: 'PSM', type: 'Jeu' },
+];
+
+function parseTsv(text) {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  if (lines.length === 0) return [];
+  const header = lines.shift().split('\t').map(s => s.trim());
+  return lines.map(line => {
+    const cells = line.split('\t');
+    const row = {};
+    header.forEach((key, i) => { row[key] = (cells[i] || '').trim(); });
+    return row;
+  });
+}
+
+function loadPs3CoverMaps() {
+  const covers = new Set();
+  const igdb = {};
+  try {
+    const coversPath = path.resolve(__dirname, 'ps3/data/src/covers-index.tsv');
+    if (fs.existsSync(coversPath)) {
+      fs.readFileSync(coversPath, 'utf8').split(/\r?\n/).forEach(s => { const t = s.trim(); if (t) covers.add(t); });
+    }
+  } catch {}
+  try {
+    const igdbPath = path.resolve(__dirname, 'ps3/data/src/igdb-details.json');
+    if (fs.existsSync(igdbPath)) {
+      const data = JSON.parse(fs.readFileSync(igdbPath, 'utf8'));
+      Object.assign(igdb, data.games || {});
+    }
+  } catch {}
+  return { covers, igdb };
+}
+
+function ps3CoverFor(tid, maps) {
+  if (!tid) return '';
+  if (maps.covers.has(tid)) return PS3_COVER_BASE + tid + '.JPG';
+  const entry = maps.igdb[tid];
+  return (entry && entry[2] && entry[2].cover) || '';
+}
+
+const NPS_DEFAULT_ICON = 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?q=80&w=400&auto=format&fit=crop';
+
+async function buildNpsGames() {
+  const games = [];
+  const ps3Maps = loadPs3CoverMaps();
+
+  for (const src of NPS_SOURCES) {
+    const url = `https://nopaystation.com/tsv/${src.file}`;
+    let rows = [];
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': 'evoX-Hub-Store-Build/1.0' } });
+      if (!res.ok) {
+        console.warn(`  ! ${src.file} : HTTP ${res.status}`);
+        continue;
+      }
+      rows = parseTsv(await res.text());
+    } catch (err) {
+      console.warn(`  ! ${src.file} : ${err.message}`);
+      continue;
+    }
+
+    let kept = 0;
+    rows.forEach((row, index) => {
+      const pkgUrl = row['PKG direct link'] || '';
+      if (!/^https?:\/\//i.test(pkgUrl)) return;
+      const title = row['Name'] || '';
+      const tid = row['Title ID'] || 'N/A';
+      if (!title) return;
+      const region = row['Region'] || '';
+      const sizeBytes = Number(row['File Size']) || 0;
+      const rawVersion = row['App Version'] || row['Update Version'] || '';
+      const version = rawVersion ? (rawVersion.startsWith('v') ? rawVersion : 'v' + rawVersion) : 'v1.00';
+      const rawDate = row['Last Modification Date'] || '';
+      const releaseDate = /^\d{4}-\d{2}-\d{2}/.test(rawDate) ? rawDate.slice(0, 10) : undefined;
+      const genres = [src.type];
+      if (row['Type'] && !genres.includes(row['Type'])) genres.push(row['Type']);
+
+      const linkType = src.type === 'Jeu' ? 'Base Game' : src.type === 'Mise à jour' ? 'Update' : src.type === 'DLC' ? 'DLC' : 'Fichier';
+      const links = [{
+        name: `${title}${region ? ' (' + region + ')' : ''}`,
+        url: pkgUrl,
+        type: linkType,
+        size: formatSize(sizeBytes),
+        version: version !== 'v1.00' ? version : undefined,
+      }];
+
+      const icon = src.platform === 'PS3' ? (ps3CoverFor(tid, ps3Maps) || NPS_DEFAULT_ICON) : NPS_DEFAULT_ICON;
+
+      games.push({
+        id: `nps-${src.platform}-${tid}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)}`,
+        titleId: tid,
+        title,
+        normalizedTitle: cleanGameTitle(title),
+        category: src.platform,
+        catalogSource: 'nps',
+        catalogSourceName: `NoPayStation ${src.platform}`,
+        version,
+        size: formatSize(sizeBytes),
+        sizeBytes,
+        releaseDate,
+        genres,
+        icon,
+        description: `${src.type} ${src.platform} NoPayStation${region ? ' (' + region + ')' : ''}.`,
+        links,
+        hasUpdates: src.type === 'Mise à jour' || src.type === 'DLC',
+      });
+      kept++;
+    });
+    console.log(`  ✓ ${src.file} : ${kept} entrées avec lien PKG direct (${rows.length} lignes).`);
+  }
+
+  return games;
+}
+
 async function main() {
   console.log('=== evoX CoreOS - Construction de la base de données unifiée ===');
   if (RAWG_API_KEY) {
@@ -500,6 +630,15 @@ async function main() {
     console.log(`  ⚠️ Aucun contenu récupéré pour PS3 Store.`);
   }
 
+  console.log(`\nRécupération du catalogue : NoPayStation...`);
+  const npsGames = await buildNpsGames();
+  if (npsGames.length > 0) {
+    console.log(`  → ${npsGames.length} entrées NoPayStation normalisées.`);
+    allGames.push(...npsGames);
+  } else {
+    console.log(`  ⚠️ Aucun contenu récupéré pour NoPayStation.`);
+  }
+
   console.log(`\nTotal titres normalisés : ${allGames.length}`);
 
   // Charger le cache existant pour ne PAS rescrapper ce qui est déjà enrichi
@@ -542,7 +681,7 @@ async function main() {
   }
 
   if (RAWG_API_KEY && allGames.length > 0) {
-    const gameItems = allGames.filter(g => g.catalogSource !== 'homebrew' && g.catalogSource !== 'evox' && g.catalogSource !== 'ps3' && g.category !== 'Homebrew');
+    const gameItems = allGames.filter(g => g.catalogSource !== 'homebrew' && g.catalogSource !== 'evox' && g.catalogSource !== 'ps3' && g.catalogSource !== 'nps' && g.category !== 'Homebrew');
     console.log(`\nTraitement des ${gameItems.length} jeux (Homebrew exclus)...`);
     
     let reusedCount = 0;
@@ -550,7 +689,7 @@ async function main() {
 
     for (let i = 0; i < allGames.length; i++) {
       const g = allGames[i];
-      if (g.catalogSource === 'homebrew' || g.catalogSource === 'evox' || g.catalogSource === 'ps3' || g.category === 'Homebrew') {
+      if (g.catalogSource === 'homebrew' || g.catalogSource === 'evox' || g.catalogSource === 'ps3' || g.catalogSource === 'nps' || g.category === 'Homebrew') {
         continue;
       }
 
@@ -637,7 +776,7 @@ async function main() {
   }
 
   const outputPath = path.join(outputDir, 'catalog_database.json');
-  fs.writeFileSync(outputPath, JSON.stringify(allGames, null, 2), 'utf-8');
+  fs.writeFileSync(outputPath, JSON.stringify(allGames), 'utf-8');
 
   console.log(`\n✓ Base de données finale générée avec succès :`);
   console.log(`  Fichier : ${outputPath}`);

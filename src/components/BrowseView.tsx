@@ -61,7 +61,7 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
       }
     });
 
-    const priority = ['PS5', 'PS4', 'PS3', 'Homebrew'];
+    const priority = ['PS5', 'PS4', 'PS3', 'PSV', 'PSP', 'PSX', 'PSM', 'Homebrew'];
     return Array.from(counts.entries()).sort((a, b) => {
       const pA = priority.indexOf(a[0]);
       const pB = priority.indexOf(b[0]);

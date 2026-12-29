@@ -321,7 +321,7 @@ export const StudioModal: React.FC<StudioModalProps> = ({
 
             {/* Notice Homebrew */}
             <div className="bg-[#050811] border border-[#1b2a44] rounded-xl p-3 text-[11px] text-[#7990b5]">
-              🛡️ <b>Filtrage de sécurité :</b> Seuls les catalogues de jeux (<i>BlackBox, Pippo, SuperPSX, Padrino Store, PFS, DLPS, PS3 Store</i>) sont scannés. Les applications et catalogues Homebrew (<i>evoX APPS, Prospero Store</i>) sont automatiquement ignorés pour préserver vos requêtes RAWG.
+              🛡️ <b>Filtrage de sécurité :</b> Seuls les catalogues de jeux (<i>BlackBox, Pippo, SuperPSX, Padrino Store, PFS, DLPS, PS3 Store, NoPayStation</i>) sont scannés. Les applications et catalogues Homebrew (<i>evoX APPS, Prospero Store</i>) sont automatiquement ignorés pour préserver vos requêtes RAWG.
             </div>
 
             {/* Batch Enrichment Control */}

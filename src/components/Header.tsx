@@ -50,6 +50,7 @@ export const Header: React.FC<HeaderProps> = ({
         { id: 'blackbox', name: 'BlackBox Catalog' },
         { id: 'pippo', name: 'Pippo Catalog' },
         { id: 'ps3', name: 'PS3 Store' },
+        { id: 'nps', name: 'NoPayStation' },
         { id: 'superpsx', name: 'SuperPSX Catalog' },
         { id: 'padrino', name: 'Padrino Store' },
         { id: 'pfs', name: 'PFS Catalog' },

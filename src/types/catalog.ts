@@ -11,8 +11,8 @@ export interface NormalizedGame {
   titleId: string; // e.g., PPSA01234, CUSA01234, or N/A
   title: string;
   normalizedTitle: string;
-  category: string; // PS5, PS4, PS3, Homebrew, Tool, App
-  catalogSource: string; // blackbox, pippo, dlps, pfs, superpsx, padrino, ps3, evox, homebrew, custom
+  category: string; // PS5, PS4, PS3, PSV, PSP, PSX, PSM, Homebrew, Tool, App
+  catalogSource: string; // blackbox, pippo, dlps, pfs, superpsx, padrino, ps3, nps, evox, homebrew, custom
   catalogSourceName: string;
   version: string;
   size: string;

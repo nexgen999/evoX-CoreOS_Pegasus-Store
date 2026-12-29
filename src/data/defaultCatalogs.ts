@@ -80,6 +80,17 @@ export const DEFAULT_CATALOG_SOURCES: CatalogSourceConfig[] = [
     isGameCatalog: true,
   },
   {
+    id: 'nps',
+    name: 'NoPayStation',
+    iconName: 'Boxes',
+    urls: [
+      'https://nopaystation.com'
+    ],
+    description: 'Catalogue NoPayStation : PS3, PSV, PSP, PSX et PSM (jeux, DLC, thèmes, avatars, mises à jour).',
+    enabled: true,
+    isGameCatalog: true,
+  },
+  {
     id: 'evox',
     name: 'evoX-CoreOS APPS',
     iconName: 'Rocket',
