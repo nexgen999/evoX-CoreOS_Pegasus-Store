@@ -2,18 +2,28 @@
 // Les identifiants viennent uniquement de variables d'environnement (secrets GitHub) :
 //   SCREENSCRAPER_DEV_ID, SCREENSCRAPER_DEV_PASSWORD, SCREENSCRAPER_DEV_DEBUG_PASSWORD (optionnel),
 //   SCREENSCRAPER_SS_ID (optionnel), SCREENSCRAPER_SS_PASSWORD (optionnel),
-//   SCREENSCRAPER_SOFTNAME (optionnel), SCREENSCRAPER_MAX_PER_RUN (optionnel), SCREENSCRAPER_DELAY_MS (optionnel).
+//   SCREENSCRAPER_SOFTNAME (optionnel), SCREENSCRAPER_MAX_PER_RUN (optionnel), SCREENSCRAPER_DELAY_MS (optionnel),
+//   SCREENSCRAPER_MAX_QUERIES (optionnel, nombre de requêtes de secours par jeu).
 // Rien n'est jamais écrit dans le dépôt ni affiché dans les logs.
 
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  cleanTitle,
+  normalizeComparable,
+  titleScore,
+  bestTitleScore,
+  buildQueries,
+} from './titles.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const API_BASE = 'https://api.screenscraper.fr/api2';
 const CACHE_PATH = path.resolve(__dirname, '../../.screenscraper_cache.json');
+// Version du cache : passer à 3 invalide les "introuvables" pour les retenter.
+const CACHE_VERSION = 2;
 
 // Identifiants de systèmes ScreenScraper
 const SYSTEM_IDS = {
@@ -45,6 +55,8 @@ function getConfig() {
   const maxPerRun = Number.isFinite(maxPerRunRaw) && maxPerRunRaw > 0 ? Math.floor(maxPerRunRaw) : 1500;
   const delayRaw = Number(process.env.SCREENSCRAPER_DELAY_MS);
   const delayMs = Number.isFinite(delayRaw) && delayRaw >= 0 ? Math.floor(delayRaw) : 2000;
+  const maxQueriesRaw = Number(process.env.SCREENSCRAPER_MAX_QUERIES);
+  const maxQueries = Number.isFinite(maxQueriesRaw) && maxQueriesRaw > 0 ? Math.floor(maxQueriesRaw) : 3;
 
   if (!devId || devPasswords.length === 0) return null;
 
@@ -58,7 +70,7 @@ function getConfig() {
     }
     authPairs.push({ devid: devId, devpassword: devPassword, softname });
   }
-  return { authPairs, maxPerRun, delayMs };
+  return { authPairs, maxPerRun, delayMs, maxQueries };
 }
 
 function buildUrl(endpoint, auth, query) {
@@ -141,6 +153,30 @@ function pickObjectLocalized(obj, keyPriority) {
   return '';
 }
 
+// Tous les noms connus d'un jeu (toutes régions), pour comparer sans être bloqué par le nom français.
+function collectAllNames(jeu) {
+  if (!jeu || typeof jeu !== 'object') return [];
+  const names = [];
+  const add = (s) => {
+    const v = String(s || '').trim();
+    if (v && !names.includes(v)) names.push(v);
+  };
+  const noms = jeu.noms;
+  if (Array.isArray(noms)) {
+    for (const n of noms) {
+      if (n && typeof n === 'object') add(n.text || n.name || n.valeur);
+      else if (typeof n === 'string') add(n);
+    }
+  } else if (noms && typeof noms === 'object') {
+    for (const [k, v] of Object.entries(noms)) {
+      if (typeof v === 'string' && v.trim()) add(v);
+      else if (v && typeof v === 'object') add(v.text || v.name || v.valeur);
+    }
+  }
+  if (typeof jeu.nom === 'string') add(jeu.nom);
+  return names;
+}
+
 function extractName(jeu) {
   if (!jeu) return '';
   if (jeu.noms) {
@@ -152,7 +188,8 @@ function extractName(jeu) {
     }
   }
   if (jeu.nom && typeof jeu.nom === 'string') return jeu.nom.trim();
-  return '';
+  const all = collectAllNames(jeu);
+  return all[0] || '';
 }
 
 function extractSynopsis(jeu) {
@@ -235,88 +272,17 @@ function extractMedias(jeu, wantedTypes, limit) {
 // Correspondance des titres
 // ---------------------------------------------------------------------------
 
-function normalizeForSearch(title) {
-  return String(title || '')
-    .replace(/[\u2122\u00AE\u00A9]/g, ' ')
-    .replace(/\((?:USA|US|Europe|EU|Japan|JP|Asia|Korea|France|FR|German|Germany|Spanish|Spain|Italian|Italy|Australia|UK)\)/gi, ' ')
-    .replace(/\b(?:French Version|English Version|Japanese Version|German Version|Spanish Version|Italian Version)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function normalizeComparable(title) {
-  return String(title || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[\u2122\u00AE\u00A9]/g, ' ')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\b(?:the|a|an)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function titleScore(queryTitle, candidateTitle) {
-  const q = normalizeComparable(queryTitle);
-  const c = normalizeComparable(candidateTitle);
-  if (!q || !c) return 0;
-  if (q === c) return 1;
-  if (q.length >= 5 && c.length >= 5 && (q.includes(c) || c.includes(q))) {
-    const ratio = Math.min(q.length, c.length) / Math.max(q.length, c.length);
-    return 0.7 + 0.25 * ratio;
-  }
-  const qTokens = new Set(q.split(' ').filter(Boolean));
-  const cTokens = new Set(c.split(' ').filter(Boolean));
-  let common = 0;
-  for (const t of qTokens) if (cTokens.has(t)) common++;
-  const union = new Set([...qTokens, ...cTokens]).size;
-  const jaccard = union > 0 ? common / union : 0;
-  // Bonus si le début correspond
-  const prefixBonus = q.startsWith(c) || c.startsWith(q) ? 0.1 : 0;
-  return Math.min(0.95, jaccard + prefixBonus);
-}
-
-function collectJeux(data) {
-  const found = [];
-  const seen = new Set();
-  const add = (jeu) => {
-    if (jeu && typeof jeu === 'object' && !Array.isArray(jeu) && !seen.has(jeu)) {
-      seen.add(jeu);
-      found.push(jeu);
-    }
-  };
-  function walk(node, depth) {
-    if (!node || typeof node !== 'object' || depth > 5) return;
-    if (Array.isArray(node)) {
-      for (const item of node) walk(item, depth + 1);
-      return;
-    }
-    for (const key of Object.keys(node)) {
-      const value = node[key];
-      if (value === null || value === undefined) continue;
-      if (key === 'jeux' || key === 'jeu') {
-        const addCandidate = (item) => {
-          if (!item || typeof item !== 'object') return;
-          if (Array.isArray(item)) { item.forEach(addCandidate); return; }
-          if (item.noms || item.medias || item.nom) add(item);
-          else walk(item, depth + 1);
-        };
-        addCandidate(value);
-      } else if (typeof value === 'object') {
-        walk(value, depth + 1);
-      }
-    }
-  }
-  walk(data, 0);
-  return found;
-}
-
-function pickBestMatch(queryTitle, jeux) {
+function pickBestMatch(queryTitleOrList, jeux) {
+  const queries = Array.isArray(queryTitleOrList) ? queryTitleOrList : [queryTitleOrList];
   let best = null;
   for (const jeu of jeux) {
-    const name = extractName(jeu);
-    const score = titleScore(queryTitle, name);
-    if (!best || score > best.score) best = { jeu, name, score };
+    const names = collectAllNames(jeu);
+    if (names.length === 0) names.push(extractName(jeu));
+    const match = bestTitleScore(queries, names);
+    if (match.score <= 0) continue;
+    if (!best || match.score > best.score) {
+      best = { jeu, name: match.name || extractName(jeu), score: match.score, query: match.query };
+    }
   }
   return best;
 }
@@ -358,14 +324,49 @@ function saveCache(cache) {
   } catch {}
 }
 
-export async function enrichNpsWithScreenScraper(games) {
+// Applique le cache à toutes les fiches (jeux, DLC, mises à jour).
+function applyCacheToGames(games, cache) {
+  let applied = 0;
+  for (const game of games) {
+    if (!game.titleId || game.titleId === 'N/A') continue;
+    if (!SYSTEM_IDS[game.category]) continue;
+    const entry = cache[`${game.category}:${game.titleId.toUpperCase()}`];
+    if (!entry || entry.missing || !entry.icon) continue;
+    game.icon = entry.icon;
+    game.iconSource = 'screenscraper';
+    if (game.npsType === 'Jeu') {
+      if (entry.description) game.description = entry.description;
+      if (Array.isArray(entry.genres) && entry.genres.length > 0) {
+        const types = Array.isArray(game.genres) ? game.genres.slice(0, 1) : [];
+        game.genres = Array.from(new Set([...types, ...entry.genres]));
+      }
+      if (entry.releaseDate) game.releaseDate = entry.releaseDate;
+      if (Array.isArray(entry.screenshots) && entry.screenshots.length > 0) game.screenshots = entry.screenshots;
+      if (Array.isArray(entry.developers) && entry.developers.length > 0) game.developers = entry.developers;
+      if (Array.isArray(entry.publishers) && entry.publishers.length > 0) game.publishers = entry.publishers;
+    }
+    applied++;
+  }
+  return applied;
+}
+
+export async function enrichNpsWithScreenScraper(games, options = {}) {
+  const cache = loadCache();
+  const offline = options.offline === true || process.env.SCRAPE_OFFLINE === '1';
+
+  if (offline) {
+    const applied = applyCacheToGames(games, cache);
+    const cachedOk = Object.values(cache).filter((v) => v && v.icon).length;
+    console.log(`  ✓ ScreenScraper (cache hors ligne) : ${applied} fiches NoPayStation avec jaquette appliquée (${cachedOk} jaquettes en cache).`);
+    return;
+  }
+
   const cfg = getConfig();
   if (!cfg) {
     console.log('ℹ ScreenScraper : identifiants absents (SCREENSCRAPER_DEV_ID / SCREENSCRAPER_DEV_PASSWORD), scraping ignoré.');
     return;
   }
 
-  const cache = loadCache();
   let activeAuth = null;
   let authIndex = 0;
   let authFailed = false;
@@ -409,57 +410,84 @@ export async function enrichNpsWithScreenScraper(games) {
 
   if (targets.length === 0) return;
 
+  // Un "introuvable" d'une ancienne version du cache est retenté avec la nouvelle recherche.
+  const pending = targets.filter((t) => {
+    const entry = cache[t.key];
+    if (!entry) return true;
+    if (entry.missing && entry.v !== CACHE_VERSION) return true;
+    return false;
+  });
+
+  console.log(`\n  ScreenScraper : ${targets.length} jeux NoPayStation (${targets.length - pending.length} déjà en cache, ${pending.length} à rechercher, max ${cfg.maxPerRun} jeux ce run, ${cfg.maxQueries} requête(s) par jeu).`);
+
   let processed = 0;
   let lookedUp = 0;
-  const pending = targets.filter((t) => !cache[t.key]);
-  console.log(`\n  ScreenScraper : ${targets.length} jeux NoPayStation (${targets.length - pending.length} déjà en cache, ${pending.length} à rechercher, max ${cfg.maxPerRun} ce run).`);
+  let requests = 0;
+  const maxRequests = cfg.maxPerRun * cfg.maxQueries;
 
   for (const target of pending) {
-    if (lookedUp >= cfg.maxPerRun || stopped || authFailed) break;
+    if (lookedUp >= cfg.maxPerRun || requests >= maxRequests || stopped || authFailed) break;
     const { key, game, systemId } = target;
-    const queryTitle = normalizeForSearch(game.title);
+    const allQueries = buildQueries(game.title);
+    const queries = (allQueries.length > 0 ? allQueries : [cleanTitle(game.title)]).slice(0, cfg.maxQueries);
 
-    const result = await request('jeuRecherche.php', { systemeid: systemId, recherche: queryTitle });
-    if (!result) {
-      if (authFailed) break;
-      continue;
+    let best = null;
+    let hadError = false;
+
+    for (const q of queries) {
+      if (stopped || authFailed) break;
+      requests++;
+      const result = await request('jeuRecherche.php', { systemeid: systemId, recherche: q });
+      if (!result) {
+        if (authFailed) break;
+        hadError = true;
+        break;
+      }
+      await sleep(cfg.delayMs);
+      if (result.networkError) {
+        console.warn(`  ! ScreenScraper ${key} : erreur réseau (${result.message || 'inconnue'}), nouvel essai au prochain run.`);
+        hadError = true;
+        break;
+      }
+      if (result.rateLimited) {
+        console.warn(`  ! ScreenScraper : limite ou serveur occupé (HTTP ${result.status}). Arrêt du scraping pour ce run, la suite au prochain run.`);
+        stopped = true;
+        break;
+      }
+      if (result.status === 404) continue;
+      if (!result.ok) {
+        console.warn(`  ! ScreenScraper ${key} : HTTP ${result.status}, non mis en cache.`);
+        hadError = true;
+        break;
+      }
+      const jeux = collectJeux(result.data);
+      const match = pickBestMatch(allQueries, jeux);
+      if (match && match.score >= 0.6) {
+        best = match;
+        break;
+      }
     }
-    if (result.networkError) {
-      console.warn(`  ! ScreenScraper ${key} : erreur réseau (${result.message || 'inconnue'}), nouvel essai au prochain run.`);
-      continue;
-    }
-    if (result.rateLimited) {
-      console.warn(`  ! ScreenScraper : limite ou serveur occupé (HTTP ${result.status}). Arrêt du scraping pour ce run, la suite au prochain run.`);
-      stopped = true;
-      break;
-    }
+
+    if (authFailed || stopped) break;
+    if (!best && hadError) continue;
 
     lookedUp++;
-    if (result.status === 404 || !result.ok) {
-      if (result.status === 404) {
-        cache[key] = { missing: true, checkedAt: new Date().toISOString() };
+    if (best) {
+      const meta = extractMetadata(best.jeu);
+      if (meta.icon) {
+        cache[key] = {
+          v: CACHE_VERSION,
+          ...meta,
+          matchedTitle: best.name,
+          matchedQuery: best.query,
+          score: Number(best.score.toFixed(2)),
+          checkedAt: new Date().toISOString(),
+        };
       } else {
-        console.warn(`  ! ScreenScraper ${key} : HTTP ${result.status}, non mis en cache.`);
-        continue;
+        cache[key] = { v: CACHE_VERSION, missing: true, matchedTitle: best.name, matchedQuery: best.query, score: Number(best.score.toFixed(2)), checkedAt: new Date().toISOString() };
       }
     } else {
-      const jeux = collectJeux(result.data);
-      const best = pickBestMatch(game.title, jeux);
-      if (best && best.score >= 0.6) {
-        const meta = extractMetadata(best.jeu);
-        if (meta.icon) {
-          cache[key] = {
-            ...meta,
-            matchedTitle: best.name,
-            score: Number(best.score.toFixed(2)),
-            checkedAt: new Date().toISOString(),
-          };
-        } else {
-          cache[key] = { missing: true, matchedTitle: best.name, score: Number(best.score.toFixed(2)), checkedAt: new Date().toISOString() };
-        }
-      } else {
-        cache[key] = { missing: true, checkedAt: new Date().toISOString() };
-      }
+      cache[key] = { v: CACHE_VERSION, missing: true, checkedAt: new Date().toISOString() };
     }
 
     processed++;
@@ -467,33 +495,11 @@ export async function enrichNpsWithScreenScraper(games) {
     console.log(`  [SS +${processed}] (${lookedUp}/${Math.min(pending.length, cfg.maxPerRun)}) ${game.category} ${game.titleId} "${String(game.title).slice(0, 40)}" → ${entry.missing ? 'introuvable' : `OK "${entry.matchedTitle}" (${entry.score})`}`);
 
     if (processed % 25 === 0) saveCache(cache);
-    await sleep(cfg.delayMs);
   }
 
   saveCache(cache);
 
-  // Appliquer le cache à toutes les fiches (jeux, DLC, mises à jour)
-  let applied = 0;
-  for (const game of games) {
-    if (!game.titleId || game.titleId === 'N/A') continue;
-    if (!SYSTEM_IDS[game.category]) continue;
-    const entry = cache[`${game.category}:${game.titleId.toUpperCase()}`];
-    if (!entry || entry.missing || !entry.icon) continue;
-    game.icon = entry.icon;
-    if (game.npsType === 'Jeu') {
-      if (entry.description) game.description = entry.description;
-      if (Array.isArray(entry.genres) && entry.genres.length > 0) {
-        const types = Array.isArray(game.genres) ? game.genres.slice(0, 1) : [];
-        game.genres = Array.from(new Set([...types, ...entry.genres]));
-      }
-      if (entry.releaseDate) game.releaseDate = entry.releaseDate;
-      if (Array.isArray(entry.screenshots) && entry.screenshots.length > 0) game.screenshots = entry.screenshots;
-      if (Array.isArray(entry.developers) && entry.developers.length > 0) game.developers = entry.developers;
-      if (Array.isArray(entry.publishers) && entry.publishers.length > 0) game.publishers = entry.publishers;
-    }
-    applied++;
-  }
-
+  const applied = applyCacheToGames(games, cache);
   const cachedOk = Object.values(cache).filter((v) => v && v.icon).length;
   console.log(`  ✓ ScreenScraper : ${applied} fiches NoPayStation avec jaquette appliquée (${cachedOk} jaquettes en cache).`);
   if (lookedUp < pending.length && !stopped && !authFailed) {
@@ -502,11 +508,53 @@ export async function enrichNpsWithScreenScraper(games) {
 }
 
 export const _internals = {
-  normalizeForSearch,
+  normalizeForSearch: cleanTitle,
   normalizeComparable,
   titleScore,
+  buildQueries,
   collectJeux,
   pickBestMatch,
   extractMetadata,
   extractName,
+  collectAllNames,
+  loadCache,
 };
+
+// ---------------------------------------------------------------------------
+// Extraction tolérante de la réponse jeuRecherche (jeux sous response.jeux[])
+// ---------------------------------------------------------------------------
+
+function collectJeux(data) {
+  const found = [];
+  const seen = new Set();
+  const add = (jeu) => {
+    if (jeu && typeof jeu === 'object' && !Array.isArray(jeu) && !seen.has(jeu)) {
+      seen.add(jeu);
+      found.push(jeu);
+    }
+  };
+  function walk(node, depth) {
+    if (!node || typeof node !== 'object' || depth > 5) return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, depth + 1);
+      return;
+    }
+    for (const key of Object.keys(node)) {
+      const value = node[key];
+      if (value === null || value === undefined) continue;
+      if (key === 'jeux' || key === 'jeu') {
+        const addCandidate = (item) => {
+          if (!item || typeof item !== 'object') return;
+          if (Array.isArray(item)) { item.forEach(addCandidate); return; }
+          if (item.noms || item.medias || item.nom) add(item);
+          else walk(item, depth + 1);
+        };
+        addCandidate(value);
+      } else if (typeof value === 'object') {
+        walk(value, depth + 1);
+      }
+    }
+  }
+  walk(data, 0);
+  return found;
+}

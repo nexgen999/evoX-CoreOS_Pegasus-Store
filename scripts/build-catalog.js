@@ -12,11 +12,22 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { enrichNpsWithScreenScraper } from './nps/screenscraper.js';
+import { enrichNpsWithLibretro } from './nps/libretro.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const RAWG_API_KEY = process.env.RAWG_API_KEY || process.env.RAWG_TOKEN || '';
+
+// Mode de travail :
+//   all (défaut)    : tout faire en local (catalogues + scrapers en ligne)
+//   rawg            : job RAWG uniquement (écrit .rawg_cache.json)
+//   screenscraper   : job ScreenScraper NoPayStation uniquement (écrit .screenscraper_cache.json)
+//   libretro        : job Libretro NoPayStation uniquement (écrit .libretro_cache.json)
+//   build           : job final, aucun scraping réseau (applique seulement les caches)
+const SCRAPE_MODE = (process.env.SCRAPE_MODE || 'all').trim().toLowerCase();
+const IS_BUILD_ONLY = SCRAPE_MODE === 'build';
+const CAN_FETCH_RAWG = SCRAPE_MODE === 'all' || SCRAPE_MODE === 'rawg';
 
 const SOURCES = [
   {
@@ -599,6 +610,23 @@ async function buildNpsGames() {
 
 async function main() {
   console.log('=== evoX CoreOS - Construction de la base de données unifiée ===');
+  console.log(`Mode : ${SCRAPE_MODE}`);
+  if (SCRAPE_MODE === 'screenscraper' || SCRAPE_MODE === 'libretro') {
+    console.log(`\nRécupération du catalogue : NoPayStation...`);
+    const npsGames = await buildNpsGames();
+    if (npsGames.length === 0) {
+      console.log('  ⚠️ Aucun contenu récupéré pour NoPayStation.');
+      return;
+    }
+    console.log(`  → ${npsGames.length} entrées NoPayStation normalisées.`);
+    if (SCRAPE_MODE === 'screenscraper') {
+      await enrichNpsWithScreenScraper(npsGames);
+    } else {
+      await enrichNpsWithLibretro(npsGames);
+    }
+    console.log(`\n✓ Cache ${SCRAPE_MODE} enregistré (mode job ${SCRAPE_MODE}).`);
+    return;
+  }
   if (RAWG_API_KEY) {
     console.log('✓ Token RAWG.io détecté, enrichissement automatique activé (Jeux uniquement).');
   } else {
@@ -639,23 +667,31 @@ async function main() {
     }
   }
 
-  console.log(`\nRécupération du catalogue : PS3 Store...`);
-  const ps3Games = buildPs3Games();
-  if (ps3Games.length > 0) {
-    console.log(`  → ${ps3Games.length} titres PS3 normalisés.`);
-    allGames.push(...ps3Games);
-  } else {
-    console.log(`  ⚠️ Aucun contenu récupéré pour PS3 Store.`);
-  }
+  if (SCRAPE_MODE !== 'rawg') {
+    console.log(`\nRécupération du catalogue : PS3 Store...`);
+    const ps3Games = buildPs3Games();
+    if (ps3Games.length > 0) {
+      console.log(`  → ${ps3Games.length} titres PS3 normalisés.`);
+      allGames.push(...ps3Games);
+    } else {
+      console.log(`  ⚠️ Aucun contenu récupéré pour PS3 Store.`);
+    }
 
-  console.log(`\nRécupération du catalogue : NoPayStation...`);
-  const npsGames = await buildNpsGames();
-  if (npsGames.length > 0) {
-    console.log(`  → ${npsGames.length} entrées NoPayStation normalisées.`);
-    await enrichNpsWithScreenScraper(npsGames);
-    allGames.push(...npsGames);
-  } else {
-    console.log(`  ⚠️ Aucun contenu récupéré pour NoPayStation.`);
+    console.log(`\nRécupération du catalogue : NoPayStation...`);
+    const npsGames = await buildNpsGames();
+    if (npsGames.length > 0) {
+      console.log(`  → ${npsGames.length} entrées NoPayStation normalisées.`);
+      if (IS_BUILD_ONLY) {
+        await enrichNpsWithScreenScraper(npsGames, { offline: true });
+        await enrichNpsWithLibretro(npsGames, { offline: true });
+      } else {
+        await enrichNpsWithScreenScraper(npsGames);
+        await enrichNpsWithLibretro(npsGames);
+      }
+      allGames.push(...npsGames);
+    } else {
+      console.log(`  ⚠️ Aucun contenu récupéré pour NoPayStation.`);
+    }
   }
 
   console.log(`\nTotal titres normalisés : ${allGames.length}`);
@@ -746,7 +782,8 @@ async function main() {
         continue;
       }
 
-      // 2. Si le jeu est nouveau : appel à RAWG.io
+      // 2. Si le jeu est nouveau : appel à RAWG.io (uniquement dans le job RAWG ou en local)
+      if (!CAN_FETCH_RAWG) continue;
       newlyEnrichedCount++;
       const gameShortTitle = (g.title || 'Inconnu').slice(0, 35);
       console.log(`  [+${newlyEnrichedCount}] RAWG Scraping (${i + 1}/${allGames.length}) : "${gameShortTitle}"...`);
@@ -787,6 +824,11 @@ async function main() {
     const cacheData = Array.from(memoryCache.values());
     fs.writeFileSync(diskCachePath, JSON.stringify(cacheData, null, 2), 'utf-8');
   } catch {}
+
+  if (SCRAPE_MODE === 'rawg') {
+    console.log(`\n✓ Cache RAWG enregistré (mode job RAWG).`);
+    return;
+  }
 
   // Écriture du fichier final
   const outputDir = path.resolve(__dirname, '../public');

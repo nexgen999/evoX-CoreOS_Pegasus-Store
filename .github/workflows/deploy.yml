@@ -5,7 +5,7 @@ on:
     branches:
       - main
   schedule:
-    # Automatisation toutes les 6 heures pour actualiser les catalogues et RAWG.io
+    # Automatisation toutes les 6 heures pour actualiser les catalogues et les scrapers
     - cron: '0 */6 * * *'
   workflow_dispatch:
     inputs:
@@ -25,7 +25,131 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # -------------------------------------------------------------------------
+  # Job 1 : scraping RAWG.io (catalogues classiques, hors NoPayStation)
+  # -------------------------------------------------------------------------
+  scrape-rawg:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: ⚡ Restaurer le cache RAWG
+        uses: actions/cache@v4
+        with:
+          path: .rawg_cache.json
+          key: rawg-cache-v2-${{ github.run_id }}
+          restore-keys: |
+            rawg-cache-v2-
+
+      - name: 🔄 Scraping RAWG.io
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.enrich_rawg == 'true' || inputs.enrich_rawg == true }}
+        env:
+          SCRAPE_MODE: rawg
+          RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/build-catalog.js
+
+      - name: 📦 Artefact cache RAWG
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rawg-cache
+          path: .rawg_cache.json
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------------
+  # Job 2 : scraping ScreenScraper (NoPayStation)
+  # -------------------------------------------------------------------------
+  scrape-screenscraper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: 📥 Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: ⚡ Restaurer le cache ScreenScraper
+        uses: actions/cache@v4
+        with:
+          path: .screenscraper_cache.json
+          key: screenscraper-cache-${{ github.run_id }}
+          restore-keys: |
+            screenscraper-cache-
+
+      - name: 🖼️ Scraping ScreenScraper (NoPayStation)
+        env:
+          SCRAPE_MODE: screenscraper
+          SCREENSCRAPER_DEV_ID: ${{ secrets.SCREENSCRAPER_DEV_ID }}
+          SCREENSCRAPER_DEV_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_PASSWORD }}
+          SCREENSCRAPER_DEV_DEBUG_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_DEBUG_PASSWORD }}
+          SCREENSCRAPER_SS_ID: ${{ secrets.SCREENSCRAPER_SS_ID }}
+          SCREENSCRAPER_SS_PASSWORD: ${{ secrets.SCREENSCRAPER_SS_PASSWORD }}
+          SCREENSCRAPER_SOFTNAME: evoX-Pegasus-Store
+          SCREENSCRAPER_MAX_PER_RUN: '1200'
+          SCREENSCRAPER_DELAY_MS: '1500'
+          SCREENSCRAPER_MAX_QUERIES: '2'
+        run: node scripts/build-catalog.js
+
+      - name: 📦 Artefact cache ScreenScraper
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenscraper-cache
+          path: .screenscraper_cache.json
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------------
+  # Job 3 : scraping Libretro (NoPayStation, secours gratuit et sans quota)
+  # -------------------------------------------------------------------------
+  scrape-libretro:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: ⚡ Restaurer le cache Libretro
+        uses: actions/cache@v4
+        with:
+          path: .libretro_cache.json
+          key: libretro-cache-${{ github.run_id }}
+          restore-keys: |
+            libretro-cache-
+
+      - name: 🎮 Scraping Libretro (NoPayStation)
+        env:
+          SCRAPE_MODE: libretro
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/build-catalog.js
+
+      - name: 📦 Artefact cache Libretro
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: libretro-cache
+          path: .libretro_cache.json
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------------
+  # Job 4 : construction finale avec les caches, puis déploiement Pages
+  # -------------------------------------------------------------------------
   build-and-deploy:
+    needs: [scrape-rawg, scrape-screenscraper, scrape-libretro]
+    if: ${{ !cancelled() }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -43,33 +167,48 @@ jobs:
       - name: 📦 Installation des dépendances
         run: npm install --legacy-peer-deps
 
-      - name: ⚡ Restaurer le cache RAWG et catalogues
+      - name: ⚡ Restaurer le cache de build (RAWG, catalogues, données PS3)
         uses: actions/cache@v4
         with:
           path: |
             .rawg_cache.json
             .screenscraper_cache.json
+            .libretro_cache.json
             public/catalog_database.json
             public/catalogs
             scripts/ps3/data
-          key: rawg-cache-${{ github.run_id }}
+          key: build-cache-${{ github.run_id }}
           restore-keys: |
+            build-cache-
             rawg-cache-
 
-      - name: 🔄 Normalisation des catalogues et enrichissement RAWG.io
+      - name: 📥 Télécharger le cache RAWG du job
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: rawg-cache
+          path: .
+
+      - name: 📥 Télécharger le cache ScreenScraper du job
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: screenscraper-cache
+          path: .
+
+      - name: 📥 Télécharger le cache Libretro du job
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: libretro-cache
+          path: .
+
+      - name: 🔄 Construction des catalogues (sans scraping réseau)
         env:
+          SCRAPE_MODE: build
           RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SCREENSCRAPER_DEV_ID: ${{ secrets.SCREENSCRAPER_DEV_ID }}
-          SCREENSCRAPER_DEV_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_PASSWORD }}
-          SCREENSCRAPER_DEV_DEBUG_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_DEBUG_PASSWORD }}
-          SCREENSCRAPER_SS_ID: ${{ secrets.SCREENSCRAPER_SS_ID }}
-          SCREENSCRAPER_SS_PASSWORD: ${{ secrets.SCREENSCRAPER_SS_PASSWORD }}
-          SCREENSCRAPER_SOFTNAME: evoX-Pegasus-Store
-          SCREENSCRAPER_MAX_PER_RUN: '1500'
-          SCREENSCRAPER_DELAY_MS: '2000'
-        run: |
-          node scripts/build-catalog.js
+        run: node scripts/build-catalog.js
 
       - name: 🏗️ Compilation statique du Store (Vite)
         run: npm run build
