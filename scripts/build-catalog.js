@@ -530,6 +530,8 @@ async function buildNpsGames() {
       const tid = row['Title ID'] || 'N/A';
       if (!title) return;
       const region = row['Region'] || '';
+      const rawRap = (row['RAP'] || '').trim();
+      const rap = /^[0-9a-f]{32}$/i.test(rawRap) ? rawRap.toUpperCase() : undefined;
       const sizeBytes = Number(row['File Size']) || 0;
       const rawVersion = row['App Version'] || row['Update Version'] || '';
       const version = rawVersion ? (rawVersion.startsWith('v') ? rawVersion : 'v' + rawVersion) : 'v1.00';
@@ -553,6 +555,7 @@ async function buildNpsGames() {
       games.push({
         id: `${sourceId}-${tid}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)}`,
         titleId: tid,
+        rap,
         title,
         normalizedTitle: cleanGameTitle(title),
         category: src.platform,

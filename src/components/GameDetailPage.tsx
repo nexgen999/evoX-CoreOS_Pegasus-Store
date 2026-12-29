@@ -451,6 +451,37 @@ export const GameDetailPage: React.FC<GameDetailPageProps> = ({
             })}
           </div>
         )}
+
+        {game.rap && (
+          <div className="bg-[#050811] border border-[#1b2a44] rounded-xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-[#ffb300]/20 text-[#ffb300] border border-[#ffb300]/40 flex-shrink-0">
+                RAP
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white">Clé RAP (licence)</div>
+                <code className="text-[11px] text-[#9cb1cf] font-mono break-all">{game.rap}</code>
+              </div>
+            </div>
+            <button
+              onClick={() => handleCopySingle(game.rap!)}
+              className="bg-[#0a1120] hover:bg-[#121c33] border border-[#1b2a44] text-[#8ca0c0] hover:text-white px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+              title="Copier la clé RAP"
+            >
+              {copiedUrl === game.rap ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-[#00e676]" />
+                  <span className="text-[#00e676]">Copié</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copier</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Screenshot Lightbox Modal if clicked */}

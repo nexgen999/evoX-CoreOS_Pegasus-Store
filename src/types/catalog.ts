@@ -9,6 +9,7 @@ export interface DownloadLink {
 export interface NormalizedGame {
   id: string; // Unique internal ID
   titleId: string; // e.g., PPSA01234, CUSA01234, or N/A
+  rap?: string; // Clé RAP NoPayStation (PS3/PSP)
   title: string;
   normalizedTitle: string;
   category: string; // PS5, PS4, PS3, PSV, PSP, PSX, PSM, Homebrew, Tool, App

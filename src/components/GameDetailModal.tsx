@@ -243,6 +243,24 @@ export const GameDetailModal: React.FC<GameDetailModalProps> = ({
           </div>
         </div>
 
+        {game.rap && (
+          <div className="bg-[#050811] border border-[#1b2a44] rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <span className="font-extrabold text-[10px] text-[#ffb300] uppercase">[RAP]</span>
+              <div className="min-w-0">
+                <div className="font-medium text-white">Clé RAP (licence)</div>
+                <code className="text-[11px] text-[#9cb1cf] font-mono break-all">{game.rap}</code>
+              </div>
+            </div>
+            <button
+              onClick={() => handleCopySingle(game.rap!)}
+              className="p-1.5 text-[#7990b5] hover:text-white rounded-lg bg-[#0a1120] border border-[#1b2a44] cursor-pointer flex-shrink-0"
+              title="Copier la clé RAP"
+            >
+              {copiedUrl === game.rap ? <Check className="w-3.5 h-3.5 text-[#00e676]" /> : <Copy className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

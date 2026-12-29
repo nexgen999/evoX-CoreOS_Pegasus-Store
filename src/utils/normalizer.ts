@@ -184,6 +184,7 @@ export function normalizeItem(
   return {
     id: `${catalogSourceId}-${cleanId !== 'N/A' ? cleanId : 'ITEM'}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
     titleId: cleanId,
+    rap: typeof x.rap === 'string' && x.rap ? x.rap : undefined,
     title,
     normalizedTitle: cleanGameTitle(title),
     category,
