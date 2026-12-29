@@ -78,6 +78,16 @@ jobs:
         with:
           node-version: 20
 
+      # Récupère le cache ScreenScraper laissé par l'ancien workflow unifié (clé rawg-cache-*).
+      - name: ⚡ Restaurer l'ancien cache ScreenScraper (migration)
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .screenscraper_cache.json
+          key: legacy-screenscraper-${{ github.run_id }}
+          restore-keys: |
+            rawg-cache-
+
       - name: ⚡ Restaurer le cache ScreenScraper
         uses: actions/cache@v4
         with:
