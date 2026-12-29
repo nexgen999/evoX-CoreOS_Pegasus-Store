@@ -48,6 +48,7 @@ jobs:
         with:
           path: |
             .rawg_cache.json
+            .screenscraper_cache.json
             public/catalog_database.json
             public/catalogs
             scripts/ps3/data
@@ -59,6 +60,14 @@ jobs:
         env:
           RAWG_API_KEY: ${{ secrets.RAWG_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SCREENSCRAPER_DEV_ID: ${{ secrets.SCREENSCRAPER_DEV_ID }}
+          SCREENSCRAPER_DEV_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_PASSWORD }}
+          SCREENSCRAPER_DEV_DEBUG_PASSWORD: ${{ secrets.SCREENSCRAPER_DEV_DEBUG_PASSWORD }}
+          SCREENSCRAPER_SS_ID: ${{ secrets.SCREENSCRAPER_SS_ID }}
+          SCREENSCRAPER_SS_PASSWORD: ${{ secrets.SCREENSCRAPER_SS_PASSWORD }}
+          SCREENSCRAPER_SOFTNAME: evoX-Pegasus-Store
+          SCREENSCRAPER_MAX_PER_RUN: '1500'
+          SCREENSCRAPER_DELAY_MS: '2000'
         run: |
           node scripts/build-catalog.js
 

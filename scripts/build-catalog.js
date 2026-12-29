@@ -11,6 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { enrichNpsWithScreenScraper } from './nps/screenscraper.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -571,6 +572,7 @@ async function buildNpsGames() {
       games.push({
         id: `${sourceId}-${tid}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)}`,
         titleId: tid,
+        npsType: src.type,
         rap,
         title,
         normalizedTitle: cleanGameTitle(title),
@@ -650,6 +652,7 @@ async function main() {
   const npsGames = await buildNpsGames();
   if (npsGames.length > 0) {
     console.log(`  → ${npsGames.length} entrées NoPayStation normalisées.`);
+    await enrichNpsWithScreenScraper(npsGames);
     allGames.push(...npsGames);
   } else {
     console.log(`  ⚠️ Aucun contenu récupéré pour NoPayStation.`);
