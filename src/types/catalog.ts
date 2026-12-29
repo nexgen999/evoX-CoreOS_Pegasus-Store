@@ -49,6 +49,8 @@ export interface CatalogSourceConfig {
   description?: string;
   enabled: boolean;
   isCustom?: boolean;
+  lazyFile?: string; // fichier JSON chargé seulement à la demande
+  itemCount?: number; // nombre de fiches annoncé avant chargement
   isGameCatalog: boolean; // TRUE for game catalogs (PS5/PS4/PS3) - FALSE for Homebrew/evoX
 }
 

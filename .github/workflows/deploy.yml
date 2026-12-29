@@ -49,6 +49,7 @@ jobs:
           path: |
             .rawg_cache.json
             public/catalog_database.json
+            public/catalogs
             scripts/ps3/data
           key: rawg-cache-${{ github.run_id }}
           restore-keys: |

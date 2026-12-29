@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { 
   DEFAULT_CATALOG_SOURCES, 
   INITIAL_SAMPLE_GAMES 
@@ -36,6 +36,8 @@ export default function App() {
   const [rawgToken, setRawgToken] = useState<string>('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStudioOpen, setIsStudioOpen] = useState(false);
+  const [catalogCounts, setCatalogCounts] = useState<Record<string, number>>({});
+  const loadedLazyRef = useRef<Set<string>>(new Set());
 
   // Initialize from LocalStorage / Sync state
   useEffect(() => {
@@ -98,6 +100,17 @@ export default function App() {
             } catch {
               // localStorage quota exceeded is non-fatal
             }
+            // Counts for the lazy catalogs (NoPayStation), loaded on demand
+            try {
+              const indexUrl = new URL('./catalogs/nps_index.json', res.url || window.location.href).toString();
+              const indexRes = await fetch(indexUrl, { cache: 'no-cache' });
+              if (indexRes.ok) {
+                const counts = await indexRes.json();
+                if (counts && typeof counts === 'object') setCatalogCounts(counts);
+              }
+            } catch {
+              // index is optional
+            }
             return;
           }
         }
@@ -120,6 +133,37 @@ export default function App() {
   useEffect(() => {
     loadCatalogs();
   }, [loadCatalogs]);
+
+  // Load a lazy catalog file (one per NoPayStation platform) only when needed
+  const ensureLazyCatalog = useCallback(async (catalogId: string) => {
+    if (catalogId === 'all' || loadedLazyRef.current.has(catalogId)) return;
+    const cfg = DEFAULT_CATALOG_SOURCES.find(c => c.id === catalogId);
+    if (!cfg || !cfg.lazyFile) return;
+    loadedLazyRef.current.add(catalogId);
+    try {
+      const base = (import.meta.env.BASE_URL || '/').replace(/\/*$/, '/');
+      const url = `${base}${cfg.lazyFile}`.replace(/([^:]\/)\/+/g, '$1/');
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (Array.isArray(data)) {
+        setGames(prev => {
+          const known = new Set(prev.map(g => g.id));
+          const added = data.filter((g: NormalizedGame) => g && g.id && !known.has(g.id));
+          return [...prev, ...added];
+        });
+      }
+    } catch {
+      loadedLazyRef.current.delete(catalogId);
+    }
+  }, []);
+
+  const visibleCatalogConfigs = useMemo(
+    () => catalogConfigs
+      .filter(c => c.enabled)
+      .map(c => (c.lazyFile && catalogCounts[c.id] !== undefined ? { ...c, itemCount: catalogCounts[c.id] } : c)),
+    [catalogConfigs, catalogCounts]
+  );
 
   // Toggle Favorite
   const handleToggleFavorite = (e: React.MouseEvent, gameId: string) => {
@@ -168,7 +212,7 @@ export default function App() {
             {activeTab === 'discover' && (
               <DiscoverView
                 games={games}
-                catalogConfigs={catalogConfigs.filter(c => c.enabled)}
+                catalogConfigs={visibleCatalogConfigs}
                 onSelectGame={(game) => setSelectedGame(game)}
                 onBrowseCatalog={handleBrowseCatalog}
                 favorites={favorites}
@@ -179,9 +223,10 @@ export default function App() {
             {activeTab === 'browse' && (
               <BrowseView
                 games={games}
-                catalogConfigs={catalogConfigs.filter(c => c.enabled)}
+                catalogConfigs={visibleCatalogConfigs}
                 selectedCatalog={selectedCatalog}
                 setSelectedCatalog={setSelectedCatalog}
+                onLoadCatalog={ensureLazyCatalog}
                 onSelectGame={(game) => setSelectedGame(game)}
                 favorites={favorites}
                 onToggleFavorite={handleToggleFavorite}

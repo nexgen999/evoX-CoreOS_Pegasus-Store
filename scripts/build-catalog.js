@@ -277,7 +277,7 @@ function normalizeItem(x, index, catalogId, catalogName) {
 async function enrichWithRawg(game, apiKey) {
   if (!apiKey) return null;
   // NEVER scan homebrew / app catalogs!
-  if (game.catalogSource === 'homebrew' || game.catalogSource === 'evox' || game.catalogSource === 'ps3' || game.catalogSource === 'nps' || game.category === 'Homebrew') {
+  if (game.catalogSource === 'homebrew' || game.catalogSource === 'evox' || game.catalogSource === 'ps3' || game.catalogSource.startsWith('nps') || game.category === 'Homebrew') {
     return null;
   }
 
@@ -552,14 +552,15 @@ async function buildNpsGames() {
       }];
 
       const icon = src.platform === 'PS3' ? (ps3CoverFor(tid, ps3Maps) || NPS_DEFAULT_ICON) : NPS_DEFAULT_ICON;
+      const sourceId = `nps-${src.platform.toLowerCase()}`;
 
       games.push({
-        id: `nps-${src.platform}-${tid}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)}`,
+        id: `${sourceId}-${tid}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)}`,
         titleId: tid,
         title,
         normalizedTitle: cleanGameTitle(title),
         category: src.platform,
-        catalogSource: 'nps',
+        catalogSource: sourceId,
         catalogSourceName: `NoPayStation ${src.platform}`,
         version,
         size: formatSize(sizeBytes),
@@ -681,7 +682,7 @@ async function main() {
   }
 
   if (RAWG_API_KEY && allGames.length > 0) {
-    const gameItems = allGames.filter(g => g.catalogSource !== 'homebrew' && g.catalogSource !== 'evox' && g.catalogSource !== 'ps3' && g.catalogSource !== 'nps' && g.category !== 'Homebrew');
+    const gameItems = allGames.filter(g => g.catalogSource !== 'homebrew' && g.catalogSource !== 'evox' && g.catalogSource !== 'ps3' && !g.catalogSource.startsWith('nps') && g.category !== 'Homebrew');
     console.log(`\nTraitement des ${gameItems.length} jeux (Homebrew exclus)...`);
     
     let reusedCount = 0;
@@ -689,7 +690,7 @@ async function main() {
 
     for (let i = 0; i < allGames.length; i++) {
       const g = allGames[i];
-      if (g.catalogSource === 'homebrew' || g.catalogSource === 'evox' || g.catalogSource === 'ps3' || g.catalogSource === 'nps' || g.category === 'Homebrew') {
+      if (g.catalogSource === 'homebrew' || g.catalogSource === 'evox' || g.catalogSource === 'ps3' || g.catalogSource.startsWith('nps') || g.category === 'Homebrew') {
         continue;
       }
 
@@ -775,12 +776,28 @@ async function main() {
     fs.mkdirSync(outputDir, { recursive: true });
   }
 
+  // NoPayStation est séparé de la base principale : un fichier par plateforme,
+  // chargé par le site seulement quand l'utilisateur choisit cette source.
+  const npsPlatforms = ['ps3', 'psv', 'psp', 'psx', 'psm'];
+  const npsOutputDir = path.join(outputDir, 'catalogs');
+  if (!fs.existsSync(npsOutputDir)) fs.mkdirSync(npsOutputDir, { recursive: true });
+  const npsCounts = {};
+  for (const platform of npsPlatforms) {
+    const sourceId = `nps-${platform}`;
+    const list = allGames.filter(g => g.catalogSource === sourceId);
+    npsCounts[sourceId] = list.length;
+    fs.writeFileSync(path.join(npsOutputDir, `${sourceId}.json`), JSON.stringify(list), 'utf-8');
+  }
+  fs.writeFileSync(path.join(npsOutputDir, 'nps_index.json'), JSON.stringify(npsCounts), 'utf-8');
+
+  const mainGames = allGames.filter(g => !g.catalogSource.startsWith('nps-'));
   const outputPath = path.join(outputDir, 'catalog_database.json');
-  fs.writeFileSync(outputPath, JSON.stringify(allGames), 'utf-8');
+  fs.writeFileSync(outputPath, JSON.stringify(mainGames), 'utf-8');
 
   console.log(`\n✓ Base de données finale générée avec succès :`);
   console.log(`  Fichier : ${outputPath}`);
-  console.log(`  Titres : ${allGames.length}`);
+  console.log(`  Titres (base principale) : ${mainGames.length}`);
+  console.log(`  NoPayStation (fichiers séparés) : ${JSON.stringify(npsCounts)}`);
   console.log(`  Mises à jour & DLCs détectés : ${allGames.filter(g => g.hasUpdates).length}`);
   console.log('=========================================================\n');
 }

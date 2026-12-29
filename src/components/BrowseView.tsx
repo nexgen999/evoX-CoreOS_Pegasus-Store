@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   Filter, 
@@ -21,6 +21,7 @@ interface BrowseViewProps {
   catalogConfigs: CatalogSourceConfig[];
   selectedCatalog: string; // 'all' or catalog ID
   setSelectedCatalog: (id: string) => void;
+  onLoadCatalog?: (id: string) => void;
   onSelectGame: (game: NormalizedGame) => void;
   favorites: string[];
   onToggleFavorite: (e: React.MouseEvent, gameId: string) => void;
@@ -31,11 +32,17 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
   catalogConfigs,
   selectedCatalog,
   setSelectedCatalog,
+  onLoadCatalog,
   onSelectGame,
   favorites,
   onToggleFavorite,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+
+  // Load lazy catalog files (NoPayStation per platform) when selected
+  useEffect(() => {
+    if (selectedCatalog !== 'all') onLoadCatalog?.(selectedCatalog);
+  }, [selectedCatalog, onLoadCatalog]);
   const [selectedGenre, setSelectedGenre] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
@@ -185,7 +192,8 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
               >
                 <option value="all">Source : Tous ({games.length})</option>
                 {catalogConfigs.map((cfg) => {
-                  const count = games.filter(g => g.catalogSource === cfg.id).length;
+                  const loadedCount = games.filter(g => g.catalogSource === cfg.id).length;
+                  const count = loadedCount > 0 ? loadedCount : (cfg.itemCount ?? 0);
                   return (
                     <option key={cfg.id} value={cfg.id}>
                       {cfg.name} ({count})
