@@ -45,6 +45,9 @@ export interface NormalizedGame {
 export interface CatalogSourceConfig {
   id: string;
   name: string;
+  shortName?: string; // Libellé court pour les sous-catégories (ex. "Jeux", "DLC")
+  group?: string; // Regroupement dans le menu et la page d'accueil (ex. "NoPayStation")
+  subGroup?: string; // Sous-groupe (ex. "PS3", "PS Vita")
   iconName: string;
   urls: string[];
   description?: string;

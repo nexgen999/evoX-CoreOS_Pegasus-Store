@@ -44,22 +44,27 @@ export const Header: React.FC<HeaderProps> = ({
   const appConfig = getAppConfig();
   const avatarUrl = resolveAvatarUrl(appConfig);
 
-  const gameCatalogs = catalogConfigs.length > 0
+  const gameCatalogs: CatalogSourceConfig[] = catalogConfigs.length > 0
     ? catalogConfigs.filter(c => c.isGameCatalog && c.enabled)
     : [
-        { id: 'blackbox', name: 'BlackBox Catalog' },
-        { id: 'pippo', name: 'Pippo Catalog' },
-        { id: 'ps3', name: 'PS3 Store' },
-        { id: 'nps-ps3', name: 'NoPayStation PS3' },
-        { id: 'nps-psv', name: 'NoPayStation PSV' },
-        { id: 'nps-psp', name: 'NoPayStation PSP' },
-        { id: 'nps-psx', name: 'NoPayStation PSX' },
-        { id: 'nps-psm', name: 'NoPayStation PSM' },
-        { id: 'superpsx', name: 'SuperPSX Catalog' },
-        { id: 'padrino', name: 'Padrino Store' },
-        { id: 'pfs', name: 'PFS Catalog' },
-        { id: 'dlps', name: 'DLPS Catalog' },
+        { id: 'blackbox', name: 'BlackBox Catalog', iconName: 'Box', urls: [], enabled: true, isGameCatalog: true },
+        { id: 'pippo', name: 'Pippo Catalog', iconName: 'Gamepad2', urls: [], enabled: true, isGameCatalog: true },
+        { id: 'ps3', name: 'PS3 Store', iconName: 'Boxes', urls: [], enabled: true, isGameCatalog: true },
+        { id: 'superpsx', name: 'SuperPSX Catalog', iconName: 'Boxes', urls: [], enabled: true, isGameCatalog: true },
+        { id: 'padrino', name: 'Padrino Store', iconName: 'Boxes', urls: [], enabled: true, isGameCatalog: true },
+        { id: 'pfs', name: 'PFS Catalog', iconName: 'Boxes', urls: [], enabled: true, isGameCatalog: true },
+        { id: 'dlps', name: 'DLPS Catalog', iconName: 'Layers', urls: [], enabled: true, isGameCatalog: true },
       ];
+
+  const npsGameCatalogs = gameCatalogs.filter(c => c.group === 'NoPayStation');
+  const regularGameCatalogs = gameCatalogs.filter(c => c.group !== 'NoPayStation');
+  const npsByPlatform: [string, CatalogSourceConfig[]][] = [];
+  npsGameCatalogs.forEach(c => {
+    const key = c.subGroup || 'NoPayStation';
+    const existing = npsByPlatform.find(([k]) => k === key);
+    if (existing) existing[1].push(c);
+    else npsByPlatform.push([key, [c]]);
+  });
 
   const appCatalogs = catalogConfigs.length > 0
     ? catalogConfigs.filter(c => !c.isGameCatalog && c.enabled)
@@ -146,8 +151,8 @@ export const Header: React.FC<HeaderProps> = ({
               <ChevronDown className="w-3 h-3 text-[#7990b5]" />
             </button>
             {gamesMenuOpen && (
-              <div className="absolute top-full left-0 mt-1 w-56 bg-[#0a1224] border border-[#1b2a44] rounded-2xl p-1.5 shadow-[0_20px_45px_rgba(0,0,0,0.9)] z-50 backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150 max-h-80 overflow-y-auto">
-                {gameCatalogs.map((cat) => (
+              <div className="absolute top-full left-0 mt-1 w-72 bg-[#0a1224] border border-[#1b2a44] rounded-2xl p-1.5 shadow-[0_20px_45px_rgba(0,0,0,0.9)] z-50 backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-150 max-h-[70vh] overflow-y-auto">
+                {regularGameCatalogs.map((cat) => (
                   <button
                     key={cat.id}
                     onClick={() => { onSelectCatalog(cat.id); setGamesMenuOpen(false); }}
@@ -157,6 +162,33 @@ export const Header: React.FC<HeaderProps> = ({
                     <span className="truncate">{cat.name}</span>
                   </button>
                 ))}
+
+                {npsByPlatform.length > 0 && (
+                  <div className="mt-1 pt-1.5 border-t border-[#1b2a44]">
+                    <div className="px-3 pb-1 text-[10px] font-black uppercase tracking-wider text-[#ff0055]">
+                      NoPayStation
+                    </div>
+                    {npsByPlatform.map(([platform, items]) => (
+                      <div key={platform} className="mb-1">
+                        <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#7990b5]">
+                          {platform}
+                        </div>
+                        {items.map((cat) => (
+                          <button
+                            key={cat.id}
+                            onClick={() => { onSelectCatalog(cat.id); setGamesMenuOpen(false); }}
+                            className="w-full text-left pl-6 pr-3 py-1.5 rounded-xl text-xs font-semibold text-[#8ba2c4] hover:text-white hover:bg-[#ff0055] flex items-center gap-2 transition-all cursor-pointer"
+                          >
+                            <span className="truncate">{cat.shortName || cat.name}</span>
+                            {cat.itemCount !== undefined && (
+                              <span className="ml-auto text-[10px] font-bold text-[#7990b5]">{cat.itemCount}</span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -193,7 +193,7 @@ export default function App() {
         setDetailMode={setDetailMode}
         onSelectCatalog={handleBrowseCatalog}
         onOpenSearch={() => setIsSearchOpen(true)}
-        catalogConfigs={catalogConfigs}
+        catalogConfigs={visibleCatalogConfigs}
       />
 
       {/* Main Content Area centered with breathing room matching Photo 2 */}
@@ -213,6 +213,7 @@ export default function App() {
               <DiscoverView
                 games={games}
                 catalogConfigs={visibleCatalogConfigs}
+                catalogCounts={catalogCounts}
                 onSelectGame={(game) => setSelectedGame(game)}
                 onBrowseCatalog={handleBrowseCatalog}
                 favorites={favorites}

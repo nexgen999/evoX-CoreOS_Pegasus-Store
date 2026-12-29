@@ -191,7 +191,7 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
                 title="Filtrer par catalogue source"
               >
                 <option value="all">Source : Tous ({games.length})</option>
-                {catalogConfigs.map((cfg) => {
+                {catalogConfigs.filter(cfg => cfg.group !== 'NoPayStation').map((cfg) => {
                   const loadedCount = games.filter(g => g.catalogSource === cfg.id).length;
                   const count = loadedCount > 0 ? loadedCount : (cfg.itemCount ?? 0);
                   return (
@@ -200,6 +200,19 @@ export const BrowseView: React.FC<BrowseViewProps> = ({
                     </option>
                   );
                 })}
+                {catalogConfigs.some(cfg => cfg.group === 'NoPayStation') && (
+                  <optgroup label="NoPayStation">
+                    {catalogConfigs.filter(cfg => cfg.group === 'NoPayStation').map((cfg) => {
+                      const loadedCount = games.filter(g => g.catalogSource === cfg.id).length;
+                      const count = loadedCount > 0 ? loadedCount : (cfg.itemCount ?? 0);
+                      return (
+                        <option key={cfg.id} value={cfg.id}>
+                          {cfg.subGroup ? `${cfg.subGroup} — ` : ''}{cfg.shortName || cfg.name} ({count})
+                        </option>
+                      );
+                    })}
+                  </optgroup>
+                )}
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#7990b5] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>

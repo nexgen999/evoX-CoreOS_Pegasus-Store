@@ -450,17 +450,32 @@ function buildPs3Games() {
 }
 
 // NoPayStation (nopaystation.com) : listes TSV publiques. Les listes DEMOS sont exclues.
+const NPS_SUB_LABELS = { games: 'Jeux', dlc: 'DLC', updates: 'Mises à jour' };
 const NPS_SOURCES = [
-  { file: 'PS3_GAMES.tsv', platform: 'PS3', type: 'Jeu' },
-  { file: 'PS3_DLCS.tsv', platform: 'PS3', type: 'DLC' },
-  { file: 'PSV_GAMES.tsv', platform: 'PSV', type: 'Jeu' },
-  { file: 'PSV_DLCS.tsv', platform: 'PSV', type: 'DLC' },
-  { file: 'PSV_UPDATES.tsv', platform: 'PSV', type: 'Mise à jour' },
-  { file: 'PSP_GAMES.tsv', platform: 'PSP', type: 'Jeu' },
-  { file: 'PSP_DLCS.tsv', platform: 'PSP', type: 'DLC' },
-  { file: 'PSP_UPDATES.tsv', platform: 'PSP', type: 'Mise à jour' },
-  { file: 'PSX_GAMES.tsv', platform: 'PSX', type: 'Jeu' },
-  { file: 'PSM_GAMES.tsv', platform: 'PSM', type: 'Jeu' },
+  { file: 'PS3_GAMES.tsv', platform: 'PS3', type: 'Jeu', sub: 'games' },
+  { file: 'PS3_DLCS.tsv', platform: 'PS3', type: 'DLC', sub: 'dlc' },
+  { file: 'PSV_GAMES.tsv', platform: 'PSV', type: 'Jeu', sub: 'games' },
+  { file: 'PSV_DLCS.tsv', platform: 'PSV', type: 'DLC', sub: 'dlc' },
+  { file: 'PSV_UPDATES.tsv', platform: 'PSV', type: 'Mise à jour', sub: 'updates' },
+  { file: 'PSP_GAMES.tsv', platform: 'PSP', type: 'Jeu', sub: 'games' },
+  { file: 'PSP_DLCS.tsv', platform: 'PSP', type: 'DLC', sub: 'dlc' },
+  { file: 'PSP_UPDATES.tsv', platform: 'PSP', type: 'Mise à jour', sub: 'updates' },
+  { file: 'PSX_GAMES.tsv', platform: 'PSX', type: 'Jeu', sub: 'games' },
+  { file: 'PSM_GAMES.tsv', platform: 'PSM', type: 'Jeu', sub: 'games' },
+];
+
+// Un fichier par plateforme ET par type (jeux / DLC / mises à jour).
+const NPS_SUBCATALOGS = [
+  { id: 'nps-ps3-games', platform: 'PS3', sub: 'games' },
+  { id: 'nps-ps3-dlc', platform: 'PS3', sub: 'dlc' },
+  { id: 'nps-psv-games', platform: 'PSV', sub: 'games' },
+  { id: 'nps-psv-dlc', platform: 'PSV', sub: 'dlc' },
+  { id: 'nps-psv-updates', platform: 'PSV', sub: 'updates' },
+  { id: 'nps-psp-games', platform: 'PSP', sub: 'games' },
+  { id: 'nps-psp-dlc', platform: 'PSP', sub: 'dlc' },
+  { id: 'nps-psp-updates', platform: 'PSP', sub: 'updates' },
+  { id: 'nps-psx-games', platform: 'PSX', sub: 'games' },
+  { id: 'nps-psm-games', platform: 'PSM', sub: 'games' },
 ];
 
 function parseTsv(text) {
@@ -550,7 +565,8 @@ async function buildNpsGames() {
       }];
 
       const icon = src.platform === 'PS3' ? (ps3CoverFor(tid, ps3Maps) || NPS_DEFAULT_ICON) : NPS_DEFAULT_ICON;
-      const sourceId = `nps-${src.platform.toLowerCase()}`;
+      const sourceId = `nps-${src.platform.toLowerCase()}-${src.sub}`;
+      const subLabel = NPS_SUB_LABELS[src.sub] || src.sub;
 
       games.push({
         id: `${sourceId}-${tid}-${index}-${title.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)}`,
@@ -560,7 +576,7 @@ async function buildNpsGames() {
         normalizedTitle: cleanGameTitle(title),
         category: src.platform,
         catalogSource: sourceId,
-        catalogSourceName: `NoPayStation ${src.platform}`,
+        catalogSourceName: `NoPayStation ${src.platform} · ${subLabel}`,
         version,
         size: formatSize(sizeBytes),
         sizeBytes,
@@ -775,14 +791,24 @@ async function main() {
     fs.mkdirSync(outputDir, { recursive: true });
   }
 
-  // NoPayStation est séparé de la base principale : un fichier par plateforme,
-  // chargé par le site seulement quand l'utilisateur choisit cette source.
-  const npsPlatforms = ['ps3', 'psv', 'psp', 'psx', 'psm'];
+  // NoPayStation est séparé de la base principale : un fichier par plateforme
+  // ET par type (jeux / DLC / mises à jour), chargé par le site seulement quand
+  // l'utilisateur choisit cette sous-catégorie.
   const npsOutputDir = path.join(outputDir, 'catalogs');
   if (!fs.existsSync(npsOutputDir)) fs.mkdirSync(npsOutputDir, { recursive: true });
+  // Nettoyer les anciens fichiers NoPayStation (ancien découpage par plateforme)
+  const expectedNpsFiles = new Set(['nps_index.json', ...NPS_SUBCATALOGS.map(c => `${c.id}.json`)]);
+  try {
+    for (const f of fs.readdirSync(npsOutputDir)) {
+      if (f.startsWith('nps-') && f.endsWith('.json') && !expectedNpsFiles.has(f)) {
+        fs.unlinkSync(path.join(npsOutputDir, f));
+      }
+    }
+  } catch {}
+
   const npsCounts = {};
-  for (const platform of npsPlatforms) {
-    const sourceId = `nps-${platform}`;
+  for (const cat of NPS_SUBCATALOGS) {
+    const sourceId = cat.id;
     const list = allGames.filter(g => g.catalogSource === sourceId);
     npsCounts[sourceId] = list.length;
     fs.writeFileSync(path.join(npsOutputDir, `${sourceId}.json`), JSON.stringify(list), 'utf-8');
