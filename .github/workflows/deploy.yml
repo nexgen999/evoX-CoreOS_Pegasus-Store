@@ -40,7 +40,7 @@ jobs:
           node-version: 20
 
       - name: ⚡ Restaurer le cache RAWG
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .rawg_cache.json
           key: rawg-cache-v2-${{ github.run_id }}
@@ -58,13 +58,21 @@ jobs:
         run: node scripts/build-catalog.js
 
       - name: 📦 Artefact cache RAWG
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: rawg-cache
           path: .rawg_cache.json
           include-hidden-files: true
           if-no-files-found: ignore
+
+      - name: 💾 Sauvegarder le cache RAWG
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .rawg_cache.json
+          key: rawg-cache-v2-${{ github.run_id }}
 
   # -------------------------------------------------------------------------
   # Job 2 : scraping ScreenScraper (NoPayStation)
@@ -82,7 +90,7 @@ jobs:
           node-version: 20
 
       - name: ⚡ Restaurer le cache ScreenScraper
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .screenscraper_cache.json
           key: screenscraper-cache-${{ github.run_id }}
@@ -106,13 +114,22 @@ jobs:
         run: node scripts/build-catalog.js
 
       - name: 📦 Artefact cache ScreenScraper
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: screenscraper-cache
           path: .screenscraper_cache.json
           include-hidden-files: true
           if-no-files-found: ignore
+
+      # Sauvegarde même si le job est annulé en cours de route (progrès conservé).
+      - name: 💾 Sauvegarder le cache ScreenScraper
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .screenscraper_cache.json
+          key: screenscraper-cache-${{ github.run_id }}
 
   # -------------------------------------------------------------------------
   # Job 3 : scraping Libretro (NoPayStation, secours gratuit et sans quota)
@@ -129,12 +146,13 @@ jobs:
           node-version: 20
 
       - name: ⚡ Restaurer le cache Libretro
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: .libretro_cache.json
           key: libretro-cache-${{ github.run_id }}
           restore-keys: |
             libretro-cache-
+            build-cache-
 
       - name: 🎮 Scraping Libretro (NoPayStation)
         env:
@@ -143,13 +161,21 @@ jobs:
         run: node scripts/build-catalog.js
 
       - name: 📦 Artefact cache Libretro
-        if: ${{ !cancelled() }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: libretro-cache
           path: .libretro_cache.json
           include-hidden-files: true
           if-no-files-found: ignore
+
+      - name: 💾 Sauvegarder le cache Libretro
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .libretro_cache.json
+          key: libretro-cache-${{ github.run_id }}
 
   # -------------------------------------------------------------------------
   # Job 4 : construction finale avec les caches, puis déploiement Pages
