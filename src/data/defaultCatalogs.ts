@@ -47,14 +47,24 @@ export const DEFAULT_CATALOG_SOURCES: CatalogSourceConfig[] = [
     isGameCatalog: true,
   },
   {
-    id: 'zer0',
-    name: 'zer0 Catalog',
+    id: 'superpsx',
+    name: 'SuperPSX Catalog',
     iconName: 'Boxes',
     urls: [
-      'https://nexgen999.github.io/evoX-CoreOS/json/pegasus-dl/zer0.json',
-      'https://raw.githubusercontent.com/nexgen999/evoX-CoreOS/main/json/pegasus-dl/zer0.json'
+      'https://pegasus-dl.dev/catalogs/superpsx.json'
     ],
-    description: 'Base zer0 optimisée pour un chargement direct sans latence.',
+    description: 'Catalogue SuperPSX avec liens de téléchargement et jaquettes.',
+    enabled: true,
+    isGameCatalog: true,
+  },
+  {
+    id: 'padrino',
+    name: 'Padrino Store',
+    iconName: 'Boxes',
+    urls: [
+      'https://pegasus-dl.dev/catalogs/padrino-store.json'
+    ],
+    description: 'Catalogue Padrino Store avec liens de téléchargement et jaquettes.',
     enabled: true,
     isGameCatalog: true,
   },

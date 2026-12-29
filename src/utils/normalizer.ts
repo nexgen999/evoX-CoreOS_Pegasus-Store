@@ -39,12 +39,23 @@ export function cleanGameTitle(raw: string): string {
     .trim() || raw;
 }
 
+function isImageAsset(url: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  if (/\.(png|jpg|jpeg|webp|gif|svg)(\?|#|$)/i.test(lower)) return true;
+  if (/\/api\/posters\//i.test(lower)) return true;
+  if (/originalposterurl/i.test(lower)) return true;
+  if (/\/(media|images|screenshots|psn)\//i.test(lower)) return true;
+  return false;
+}
+
 export function extractAllLinks(obj: any, defaultTitle: string): DownloadLink[] {
   const rawLinks: { url: string; name: string }[] = [];
   const ignoredKeys = [
     'source_repo', 'downloadsource', 'download_source', 'icon_url', 'posterurl', 'poster_url',
     'poster', 'image', 'cover', 'banner', 'page', 'icon', 'metadataurl', 'metadata_url', 'thumbnail',
-    'coverfallback', 'herofallback', 'background_image'
+    'coverfallback', 'herofallback', 'background_image',
+    'originalposterurl', 'media', 'images', 'screenshots', 'psn'
   ];
 
   function walk(data: any, currentLabel: string = '') {
@@ -52,10 +63,10 @@ export function extractAllLinks(obj: any, defaultTitle: string): DownloadLink[] 
 
     if (typeof data === 'string') {
       const trimmed = data.trim();
-      if ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) && !/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(trimmed)) {
+      if ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) && !isImageAsset(trimmed)) {
         const splitUrls = trimmed.split(/[\n,\s]+/);
         splitUrls.forEach(url => {
-          if ((url.startsWith('http://') || url.startsWith('https://')) && !/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(url)) {
+          if ((url.startsWith('http://') || url.startsWith('https://')) && !isImageAsset(url)) {
             rawLinks.push({ url, name: currentLabel || defaultTitle || 'Fichier' });
           }
         });
@@ -75,7 +86,7 @@ export function extractAllLinks(obj: any, defaultTitle: string): DownloadLink[] 
       const directUrl = data.url || data.link || data.download_url || data.downloadUrl || data.pkg_url || data.path || data.artifact_url;
       const itemName = data.name || data.filename || data.title || data.label || data.version || currentLabel || defaultTitle;
 
-      if (typeof directUrl === 'string' && !/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(directUrl)) {
+      if (typeof directUrl === 'string' && !isImageAsset(directUrl)) {
         walk(directUrl, itemName);
       }
 

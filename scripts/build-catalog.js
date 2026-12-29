@@ -51,12 +51,19 @@ const SOURCES = [
     ]
   },
   {
-    id: 'zer0',
-    name: 'zer0 Catalog',
+    id: 'superpsx',
+    name: 'SuperPSX Catalog',
     isGameCatalog: true,
     urls: [
-      'https://nexgen999.github.io/evoX-CoreOS/json/pegasus-dl/zer0.json',
-      'https://raw.githubusercontent.com/nexgen999/evoX-CoreOS/main/json/pegasus-dl/zer0.json'
+      'https://pegasus-dl.dev/catalogs/superpsx.json'
+    ]
+  },
+  {
+    id: 'padrino',
+    name: 'Padrino Store',
+    isGameCatalog: true,
+    urls: [
+      'https://pegasus-dl.dev/catalogs/padrino-store.json'
     ]
   },
   {
@@ -116,12 +123,23 @@ function cleanGameTitle(raw) {
     .trim() || raw;
 }
 
+function isImageAsset(url) {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  if (/\.(png|jpg|jpeg|webp|gif|svg)(\?|#|$)/i.test(lower)) return true;
+  if (/\/api\/posters\//i.test(lower)) return true;
+  if (/originalposterurl/i.test(lower)) return true;
+  if (/\/(media|images|screenshots|psn)\//i.test(lower)) return true;
+  return false;
+}
+
 function extractAllLinks(obj, defaultTitle) {
   const rawLinks = [];
   const ignoredKeys = [
     'source_repo', 'downloadsource', 'download_source', 'icon_url', 'posterurl', 'poster_url',
     'poster', 'image', 'cover', 'banner', 'page', 'icon', 'metadataurl', 'metadata_url', 'thumbnail',
-    'coverfallback', 'herofallback', 'background_image'
+    'coverfallback', 'herofallback', 'background_image',
+    'originalposterurl', 'media', 'images', 'screenshots', 'psn'
   ];
 
   function walk(data, currentLabel = '') {
@@ -129,10 +147,10 @@ function extractAllLinks(obj, defaultTitle) {
 
     if (typeof data === 'string') {
       const trimmed = data.trim();
-      if ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) && !/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(trimmed)) {
+      if ((trimmed.startsWith('http://') || trimmed.startsWith('https://')) && !isImageAsset(trimmed)) {
         const splitUrls = trimmed.split(/[\n,\s]+/);
         splitUrls.forEach(url => {
-          if ((url.startsWith('http://') || url.startsWith('https://')) && !/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(url)) {
+          if ((url.startsWith('http://') || url.startsWith('https://')) && !isImageAsset(url)) {
             rawLinks.push({ url, name: currentLabel || defaultTitle || 'Fichier' });
           }
         });
@@ -152,7 +170,7 @@ function extractAllLinks(obj, defaultTitle) {
       const directUrl = data.url || data.link || data.download_url || data.downloadUrl || data.pkg_url || data.path || data.artifact_url;
       const itemName = data.name || data.filename || data.title || data.label || data.version || currentLabel || defaultTitle;
 
-      if (typeof directUrl === 'string' && !/\.(png|jpg|jpeg|webp|gif|svg)$/i.test(directUrl)) {
+      if (typeof directUrl === 'string' && !isImageAsset(directUrl)) {
         walk(directUrl, itemName);
       }
 
