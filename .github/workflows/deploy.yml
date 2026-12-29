@@ -63,6 +63,7 @@ jobs:
         with:
           name: rawg-cache
           path: .rawg_cache.json
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # -------------------------------------------------------------------------
@@ -87,6 +88,7 @@ jobs:
           key: screenscraper-cache-${{ github.run_id }}
           restore-keys: |
             screenscraper-cache-
+            build-cache-
             rawg-cache-
 
       - name: 🖼️ Scraping ScreenScraper (NoPayStation)
@@ -109,6 +111,7 @@ jobs:
         with:
           name: screenscraper-cache
           path: .screenscraper_cache.json
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # -------------------------------------------------------------------------
@@ -145,6 +148,7 @@ jobs:
         with:
           name: libretro-cache
           path: .libretro_cache.json
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # -------------------------------------------------------------------------
@@ -183,6 +187,8 @@ jobs:
           key: build-cache-${{ github.run_id }}
           restore-keys: |
             build-cache-
+            screenscraper-cache-
+            libretro-cache-
             rawg-cache-
 
       - name: 📥 Télécharger le cache RAWG du job

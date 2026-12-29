@@ -106,7 +106,14 @@ async function apiFetch(endpoint, auth, query) {
       continue;
     }
 
-    const text = await res.text();
+    let text = '';
+    try {
+      text = await res.text();
+    } catch (err) {
+      if (attempt === 2) return { networkError: true, message: err.message };
+      await sleep(2500);
+      continue;
+    }
     let data = null;
     try { data = JSON.parse(text); } catch { data = null; }
     return { status: res.status, ok: res.ok, data, bodyPreview: text.slice(0, 200) };
@@ -425,6 +432,7 @@ export async function enrichNpsWithScreenScraper(games, options = {}) {
   let requests = 0;
   const maxRequests = cfg.maxPerRun * cfg.maxQueries;
 
+  try {
   for (const target of pending) {
     if (lookedUp >= cfg.maxPerRun || requests >= maxRequests || stopped || authFailed) break;
     const { key, game, systemId } = target;
@@ -495,6 +503,10 @@ export async function enrichNpsWithScreenScraper(games, options = {}) {
     console.log(`  [SS +${processed}] (${lookedUp}/${Math.min(pending.length, cfg.maxPerRun)}) ${game.category} ${game.titleId} "${String(game.title).slice(0, 40)}" → ${entry.missing ? 'introuvable' : `OK "${entry.matchedTitle}" (${entry.score})`}`);
 
     if (processed % 25 === 0) saveCache(cache);
+  }
+  } catch (err) {
+    // Une erreur inattendue ne doit jamais faire échouer le job : le cache est conservé.
+    console.warn(`  ! ScreenScraper : erreur inattendue (${err && err.message ? err.message : err}). Arrêt du scraping pour ce run, cache sauvegardé.`);
   }
 
   saveCache(cache);
