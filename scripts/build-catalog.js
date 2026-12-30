@@ -13,6 +13,7 @@ import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { enrichNpsWithScreenScraper } from './nps/screenscraper.js';
 import { enrichNpsWithLibretro } from './nps/libretro.js';
+import { enrichNpsWithSteamGridDB } from './nps/steamgriddb.js';
 import { cleanTitle, stripEditionSuffix, stripSubtitle, normalizeComparable } from './nps/titles.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -25,6 +26,7 @@ const RAWG_API_KEY = process.env.RAWG_API_KEY || process.env.RAWG_TOKEN || '';
 //   rawg            : job RAWG uniquement (écrit .rawg_cache.json)
 //   screenscraper   : job ScreenScraper NoPayStation uniquement (écrit .screenscraper_cache.json)
 //   libretro        : job Libretro NoPayStation uniquement (écrit .libretro_cache.json)
+//   steamgriddb     : job SteamGridDB NoPayStation uniquement (écrit .steamgriddb_cache.json)
 //   build           : job final, aucun scraping réseau (applique seulement les caches)
 const SCRAPE_MODE = (process.env.SCRAPE_MODE || 'all').trim().toLowerCase();
 const IS_BUILD_ONLY = SCRAPE_MODE === 'build';
@@ -667,7 +669,7 @@ async function buildNpsGames() {
 async function main() {
   console.log('=== evoX CoreOS - Construction de la base de données unifiée ===');
   console.log(`Mode : ${SCRAPE_MODE}`);
-  if (SCRAPE_MODE === 'screenscraper' || SCRAPE_MODE === 'libretro') {
+  if (SCRAPE_MODE === 'screenscraper' || SCRAPE_MODE === 'libretro' || SCRAPE_MODE === 'steamgriddb') {
     console.log(`\nRécupération du catalogue : NoPayStation...`);
     const npsGames = await buildNpsGames();
     if (npsGames.length === 0) {
@@ -677,8 +679,14 @@ async function main() {
     console.log(`  → ${npsGames.length} entrées NoPayStation normalisées.`);
     if (SCRAPE_MODE === 'screenscraper') {
       await enrichNpsWithScreenScraper(npsGames);
-    } else {
+    } else if (SCRAPE_MODE === 'libretro') {
       await enrichNpsWithLibretro(npsGames);
+    } else {
+      // SteamGridDB ne complète que les jeux encore sans jaquette : on applique d'abord
+      // les caches ScreenScraper et Libretro disponibles dans le job.
+      await enrichNpsWithScreenScraper(npsGames, { offline: true });
+      await enrichNpsWithLibretro(npsGames, { offline: true });
+      await enrichNpsWithSteamGridDB(npsGames);
     }
     console.log(`\n✓ Cache ${SCRAPE_MODE} enregistré (mode job ${SCRAPE_MODE}).`);
     return;
@@ -740,9 +748,11 @@ async function main() {
       if (IS_BUILD_ONLY) {
         await enrichNpsWithScreenScraper(npsGames, { offline: true });
         await enrichNpsWithLibretro(npsGames, { offline: true });
+        await enrichNpsWithSteamGridDB(npsGames, { offline: true });
       } else {
         await enrichNpsWithScreenScraper(npsGames);
         await enrichNpsWithLibretro(npsGames);
+        await enrichNpsWithSteamGridDB(npsGames);
       }
       allGames.push(...npsGames);
     } else {

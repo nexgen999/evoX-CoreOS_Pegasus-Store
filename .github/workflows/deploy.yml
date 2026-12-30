@@ -178,10 +178,80 @@ jobs:
           key: libretro-cache-${{ github.run_id }}
 
   # -------------------------------------------------------------------------
-  # Job 4 : construction finale avec les caches, puis déploiement Pages
+  # Job 4 : scraping SteamGridDB (jaquettes NoPayStation encore manquantes)
+  # -------------------------------------------------------------------------
+  scrape-steamgriddb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 📥 Récupérer le code source
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Configuration de Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: ⚡ Restaurer le cache ScreenScraper (pour cibler les jeux sans jaquette)
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .screenscraper_cache.json
+          key: screenscraper-cache-${{ github.run_id }}
+          restore-keys: |
+            screenscraper-cache-
+            build-cache-
+
+      - name: ⚡ Restaurer le cache Libretro (pour cibler les jeux sans jaquette)
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: .libretro_cache.json
+          key: libretro-cache-${{ github.run_id }}
+          restore-keys: |
+            libretro-cache-
+            build-cache-
+
+      - name: ⚡ Restaurer le cache SteamGridDB
+        uses: actions/cache/restore@v4
+        with:
+          path: .steamgriddb_cache.json
+          key: steamgriddb-cache-${{ github.run_id }}
+          restore-keys: |
+            steamgriddb-cache-
+            build-cache-
+
+      - name: 🎨 Scraping SteamGridDB (NoPayStation)
+        env:
+          SCRAPE_MODE: steamgriddb
+          STEAMGRIDDB_API_KEY: ${{ secrets.STEAMGRIDDB_API_KEY }}
+          STEAMGRIDDB_MAX_PER_RUN: '400'
+          STEAMGRIDDB_DELAY_MS: '1500'
+          STEAMGRIDDB_MAX_QUERIES: '2'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/build-catalog.js
+
+      - name: 📦 Artefact cache SteamGridDB
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: steamgriddb-cache
+          path: .steamgriddb_cache.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: 💾 Sauvegarder le cache SteamGridDB
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .steamgriddb_cache.json
+          key: steamgriddb-cache-${{ github.run_id }}
+
+  # -------------------------------------------------------------------------
+  # Job 5 : construction finale avec les caches, puis déploiement Pages
   # -------------------------------------------------------------------------
   build-and-deploy:
-    needs: [scrape-rawg, scrape-screenscraper, scrape-libretro]
+    needs: [scrape-rawg, scrape-screenscraper, scrape-libretro, scrape-steamgriddb]
     if: ${{ !cancelled() }}
     environment:
       name: github-pages
@@ -207,6 +277,7 @@ jobs:
             .rawg_cache.json
             .screenscraper_cache.json
             .libretro_cache.json
+            .steamgriddb_cache.json
             public/catalog_database.json
             public/catalogs
             scripts/ps3/data
@@ -215,6 +286,7 @@ jobs:
             build-cache-
             screenscraper-cache-
             libretro-cache-
+            steamgriddb-cache-
             rawg-cache-
 
       - name: 📥 Télécharger le cache RAWG du job
@@ -236,6 +308,13 @@ jobs:
         continue-on-error: true
         with:
           name: libretro-cache
+          path: .
+
+      - name: 📥 Télécharger le cache SteamGridDB du job
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: steamgriddb-cache
           path: .
 
       - name: 🔄 Construction des catalogues (sans scraping réseau)
