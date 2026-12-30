@@ -339,8 +339,13 @@ function applyCacheToGames(games, cache) {
     if (!SYSTEM_IDS[game.category]) continue;
     const entry = cache[`${game.category}:${game.titleId.toUpperCase()}`];
     if (!entry || entry.missing || !entry.icon) continue;
-    game.icon = entry.icon;
-    game.iconSource = 'screenscraper';
+    // Ne remplace pas une jaquette officielle déjà présente (couverture PS3 ou Libretro).
+    const iconIsDefault = !game.icon || String(game.icon).startsWith('https://images.unsplash.com/');
+    if (iconIsDefault) {
+      game.icon = entry.icon;
+      game.iconSource = 'screenscraper';
+      applied++;
+    }
     if (game.npsType === 'Jeu') {
       if (entry.description) game.description = entry.description;
       if (Array.isArray(entry.genres) && entry.genres.length > 0) {
@@ -352,7 +357,6 @@ function applyCacheToGames(games, cache) {
       if (Array.isArray(entry.developers) && entry.developers.length > 0) game.developers = entry.developers;
       if (Array.isArray(entry.publishers) && entry.publishers.length > 0) game.publishers = entry.publishers;
     }
-    applied++;
   }
   return applied;
 }

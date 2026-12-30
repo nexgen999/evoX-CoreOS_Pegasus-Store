@@ -13,6 +13,7 @@ import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { enrichNpsWithScreenScraper } from './nps/screenscraper.js';
 import { enrichNpsWithLibretro } from './nps/libretro.js';
+import { cleanTitle, stripEditionSuffix, stripSubtitle, normalizeComparable } from './nps/titles.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -508,10 +509,11 @@ function parseTsv(text) {
 function loadPs3CoverMaps() {
   const covers = new Set();
   const igdb = {};
+  const byName = new Map();
   try {
     const coversPath = path.resolve(__dirname, 'ps3/data/src/covers-index.tsv');
     if (fs.existsSync(coversPath)) {
-      fs.readFileSync(coversPath, 'utf8').split(/\r?\n/).forEach(s => { const t = s.trim(); if (t) covers.add(t); });
+      fs.readFileSync(coversPath, 'utf8').split(/\r?\n/).forEach(s => { const t = s.trim().toUpperCase(); if (t) covers.add(t); });
     }
   } catch {}
   try {
@@ -521,12 +523,61 @@ function loadPs3CoverMaps() {
       Object.assign(igdb, data.games || {});
     }
   } catch {}
-  return { covers, igdb };
+  // Index nom -> TID(s) couverts par le dossier covers/ de PSN-Content, pour retrouver
+  // la jaquette officielle d'un jeu sous le TID d'une autre région.
+  try {
+    const gamesPath = path.resolve(__dirname, 'ps3/data/src/games.tsv');
+    if (fs.existsSync(gamesPath)) {
+      for (const row of parseTsv(fs.readFileSync(gamesPath, 'utf8'))) {
+        const tid = (row['Title ID'] || '').trim().toUpperCase();
+        const name = row['Name'] || '';
+        if (!tid || !name || !covers.has(tid)) continue;
+        const region = (row['Region'] || '').trim().toUpperCase();
+        const cleaned = cleanTitle(name);
+        const keys = new Set([
+          normalizeComparable(cleaned),
+          normalizeComparable(stripEditionSuffix(cleaned)),
+          normalizeComparable(stripSubtitle(stripEditionSuffix(cleaned))),
+        ]);
+        for (const key of keys) {
+          if (!key) continue;
+          if (!byName.has(key)) byName.set(key, []);
+          const list = byName.get(key);
+          if (!list.some((x) => x.tid === tid)) list.push({ tid, region });
+        }
+      }
+    }
+  } catch {}
+  return { covers, igdb, byName };
 }
 
-function ps3CoverFor(tid, maps) {
+function ps3RegionKey(region) {
+  const r = String(region || '').trim().toUpperCase();
+  if (r === 'USA' || r === 'US') return 'US';
+  if (r === 'EUROPE' || r === 'EU' || r === 'UK') return 'EU';
+  if (r === 'JAPAN' || r === 'JP') return 'JP';
+  return r;
+}
+
+function ps3CoverFor(tid, maps, title = '', region = '') {
   if (!tid) return '';
   if (maps.covers.has(tid)) return PS3_COVER_BASE + tid + '.JPG';
+  // Repli : même nom de jeu sous un TID couvert (autre région), jaquette officielle PSN-Content.
+  if (maps.byName && title) {
+    const cleaned = cleanTitle(title);
+    const keys = [
+      normalizeComparable(cleaned),
+      normalizeComparable(stripEditionSuffix(cleaned)),
+      normalizeComparable(stripSubtitle(stripEditionSuffix(cleaned))),
+    ];
+    const wantRegion = ps3RegionKey(region);
+    for (const key of keys) {
+      const list = maps.byName.get(key);
+      if (!list || list.length === 0) continue;
+      const sameRegion = wantRegion ? list.find((x) => x.region === wantRegion) : null;
+      return PS3_COVER_BASE + (sameRegion || list[0]).tid + '.JPG';
+    }
+  }
   const entry = maps.igdb[tid];
   return (entry && entry[2] && entry[2].cover) || '';
 }
@@ -579,7 +630,8 @@ async function buildNpsGames() {
         version: version !== 'v1.00' ? version : undefined,
       }];
 
-      const icon = src.platform === 'PS3' ? (ps3CoverFor(tid, ps3Maps) || NPS_DEFAULT_ICON) : NPS_DEFAULT_ICON;
+      const icon = src.platform === 'PS3' ? (ps3CoverFor(tid, ps3Maps, title, region) || NPS_DEFAULT_ICON) : NPS_DEFAULT_ICON;
+      const iconSource = src.platform === 'PS3' && icon && icon !== NPS_DEFAULT_ICON ? 'ps3-cover' : undefined;
       const sourceId = `nps-${src.platform.toLowerCase()}-${src.sub}`;
       const subLabel = NPS_SUB_LABELS[src.sub] || src.sub;
 
@@ -599,6 +651,7 @@ async function buildNpsGames() {
         releaseDate,
         genres,
         icon,
+        iconSource,
         description: `${src.type} ${src.platform} NoPayStation${region ? ' (' + region + ')' : ''}.`,
         links,
         hasUpdates: src.type === 'Mise à jour' || src.type === 'DLC',
