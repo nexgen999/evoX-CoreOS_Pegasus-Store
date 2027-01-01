@@ -4,6 +4,8 @@ Ce document décrit tous les fichiers du dossier `export/` et tous les champs de
 entrées, pour qu'un futur programme (Fedora, mobile, PS5, web) puisse tout lire sans
 deviner.
 
+- Fichiers publiés sur GitHub Pages : `https://nexgen999.github.io/evoX-CoreOS_Pegasus-Store/export/...`
+  (une seule version en ligne, la dernière ; non commités dans le dépôt).
 - Encodage : **UTF-8**, sans BOM.
 - Format : **JSON** (RFC 8259).
 - `export/catalog_full.json.gz` : même contenu que `export/catalog_full.json`, compressé
@@ -35,7 +37,7 @@ Objet d'une entrée de `files` :
 
 | Champ | Type | Description |
 | --- | --- | --- |
-| `path` | chaîne | Chemin relatif depuis la racine du dépôt (ex. `export/catalogs/nps-ps3-games.json`). |
+| `path` | chaîne | Chemin relatif depuis la racine du site (ex. `export/catalogs/nps-ps3-games.json`). URL finale : `https://nexgen999.github.io/evoX-CoreOS_Pegasus-Store/<path>`. |
 | `kind` | chaîne | `full` (export complet) ou `catalog` (sous-ensemble). |
 | `format` | chaîne | `json` ou `json.gz` (uniquement pour `kind: "full"`). |
 | `compressed` | booléen | `true` si gzip (uniquement pour `kind: "full"`). |

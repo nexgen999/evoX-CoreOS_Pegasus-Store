@@ -4,23 +4,33 @@ Ce dossier contient l'export de la base complète du site. Il sert à une applic
 externe (Fedora, mobile, navigateur de la PS5, etc.) pour lire tout le catalogue sans
 passer par l'interface du site.
 
-Les fichiers JSON de ce dossier sont **régénérés et publiés automatiquement** par le
-workflow GitHub Actions (`.github/workflows/deploy.yml`) à chaque mise à jour du site,
-juste après le déploiement de GitHub Pages. Ne pas les modifier à la main : ils sont
-écrasés au prochain passage du workflow.
+Les fichiers JSON de l'export sont **régénérés automatiquement** par le workflow GitHub
+Actions (`.github/workflows/deploy.yml`) à chaque mise à jour du site. Ils sont publiés
+avec le site sur GitHub Pages :
 
-Seuls `README.md` et `STRUCTURE.md` sont rédigés à la main.
+```
+https://nexgen999.github.io/evoX-CoreOS_Pegasus-Store/export/
+```
+
+Il n'y a **qu'une seule version en ligne** : la dernière. Chaque déploiement remplace
+les fichiers précédents. Ils ne sont pas commités dans le dépôt Git, pour ne pas
+alourdir son historique.
+
+Dans le dépôt, ce dossier ne contient que la documentation (`README.md` et
+`STRUCTURE.md`). Le workflow crée les fichiers JSON ici puis les copie dans le site
+(`dist/export/`) avant le déploiement.
 
 ## Contenu du dossier
 
 | Fichier | Rôle |
 | --- | --- |
 | `index.json` | Point d'entrée : version, date, compteurs, liste de tous les fichiers, catégories. |
+| `README.md` | Ce document (aussi servi à l'adresse `/export/README.md`). |
+| `STRUCTURE.md` | Structure détaillée des fichiers et description de tous les champs (aussi servi à `/export/STRUCTURE.md`). |
 | `catalog_full.json` | Export complet non compressé : un seul objet JSON avec **toutes** les entrées. |
 | `catalog_full.json.gz` | Même export complet, compressé en gzip (plus léger à télécharger). |
 | `catalogs/base-<plateforme>.json` | Catalogue principal du site, découpé par plateforme (`ps5`, `ps4`, `ps3`, `homebrew`). |
 | `catalogs/nps-<plateforme>-<type>.json` | NoPayStation, un fichier par plateforme et par type (`games`, `dlc`, `updates`). |
-| `STRUCTURE.md` | Structure détaillée des fichiers et description de tous les champs. |
 
 Fichiers NoPayStation générés :
 
@@ -35,12 +45,21 @@ structure d'entrée que `catalog_full.json`.
 
 ## Comment récupérer les fichiers
 
-Deux possibilités :
+Ils sont servis sur GitHub Pages avec le site. Base des URL :
 
-1. **Depôt Git** : cloner ou télécharger le dépôt, puis lire le dossier `export/`.
-2. **URL directe (raw GitHub)** :
-   `https://raw.githubusercontent.com/nexgen999/evoX-CoreOS_Pegasus-Store/main/export/index.json`
-   puis remplacer `index.json` par le chemin d'un fichier de `index.json` (champ `path`).
+```
+https://nexgen999.github.io/evoX-CoreOS_Pegasus-Store/export/
+```
+
+Exemples :
+
+- `.../export/index.json`
+- `.../export/catalog_full.json`
+- `.../export/catalog_full.json.gz`
+- `.../export/catalogs/nps-ps3-games.json`
+
+Le champ `path` de `index.json` commence par `export/` ; il suffit de l'ajouter à
+l'URL du site : `https://nexgen999.github.io/evoX-CoreOS_Pegasus-Store/<path>`.
 
 ## Comment lire l'export dans une application
 
@@ -71,9 +90,9 @@ const ps3 = await (await fetch(BASE_URL + 'export/catalogs/nps-ps3-games.json'))
   Une app peut afficher sa propre image de remplacement dans ce cas.
 - **Liens** : le champ `links` contient des URL de téléchargement (PKG, mirrors) ou de
   fiches. L'application n'héberge aucun fichier ; elle affiche seulement les liens.
-- **Mises à jour** : l'export suit les mises à jour du site (workflow poussé sur `main`).
-  Le champ `generatedAt` de `index.json` et de `catalog_full.json` donne la date de
-  génération.
+- **Mises à jour** : l'export suit les mises à jour du site (workflow sur `main`, toutes
+  les 6 h et à chaque push). La dernière version remplace l'ancienne. Le champ
+  `generatedAt` de `index.json` et de `catalog_full.json` donne la date de génération.
 - **Droits** : les noms, jaquettes et marques appartiennent à leurs propriétaires. Cet
   export reprend des métadonnées publiques et des liens.
 
