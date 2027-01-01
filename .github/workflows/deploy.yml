@@ -16,7 +16,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -338,3 +338,25 @@ jobs:
       - name: 🚀 Déploiement sur GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: 🗂️ Générer les fichiers d'export complets (dossier export/)
+        if: ${{ always() }}
+        run: node scripts/export-catalog.js
+
+      - name: 💾 Publier les fichiers d'export dans le dépôt
+        if: ${{ always() }}
+        continue-on-error: true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add export
+          if git diff --cached --quiet; then
+            echo "Export inchangé, rien à publier."
+            exit 0
+          fi
+          git commit -m "chore(export): mise à jour automatique de l'export complet [skip ci]"
+          for i in 1 2 3; do
+            git push && break
+            sleep 5
+            git pull --rebase --autostash origin main || true
+          done
