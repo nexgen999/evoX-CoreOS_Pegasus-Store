@@ -27,6 +27,7 @@ Dans le dépôt, ce dossier ne contient que la documentation (`README.md` et
 | `index.json` | Point d'entrée : version, date, compteurs, liste de tous les fichiers, catégories. |
 | `README.md` | Ce document (aussi servi à l'adresse `/export/README.md`). |
 | `STRUCTURE.md` | Structure détaillée des fichiers et description de tous les champs (aussi servi à `/export/STRUCTURE.md`). |
+| `URLS.md` | Liste de toutes les URL directes des fichiers de l'export (aussi servi à `/export/URLS.md`). |
 | `catalog_full.json` | Export complet non compressé : un seul objet JSON avec **toutes** les entrées. |
 | `catalog_full.json.gz` | Même export complet, compressé en gzip (plus léger à télécharger). |
 | `catalogs/base-<plateforme>.json` | Catalogue principal du site, découpé par plateforme (`ps5`, `ps4`, `ps3`, `homebrew`). |
